@@ -1,0 +1,101 @@
+# Prismatic
+
+Sistema de gestão para comunicação visual: corte a laser em acrílico, neon LED, letra caixa, placas e adesivos.
+
+**Etapa 1 (pronta):** login, clientes, insumos, modelos de produto, configurações de custo e orçamentos com cálculo automático, impressão e PDF.
+
+Próximas etapas: produção e estoque com baixa automática, compras, financeiro, fiscal (NF-e), logística, RH e agentes de IA.
+
+---
+
+## Como rodar no seu computador (Windows ou Mac)
+
+1. Instale o **Docker Desktop**: https://www.docker.com/products/docker-desktop/ e abra o programa (espere o ícone da baleia ficar verde).
+2. Baixe este projeto: no GitHub, clique em **Code → Download ZIP** e descompacte, ou use `git clone`.
+3. Abra o terminal **dentro da pasta do projeto**:
+   - **Windows:** abra a pasta no Explorador, clique na barra de endereço, digite `powershell` e Enter.
+   - **Mac:** clique com o botão direito na pasta → *Novo Terminal na Pasta*.
+4. Rode:
+
+   ```bash
+   docker compose up --build
+   ```
+
+   Na primeira vez demora alguns minutos. Quando aparecer `Ready`, abra **http://localhost:3000**.
+
+5. Entre com **admin@prismatic.local** e senha **admin123**.
+
+Para parar: `Ctrl + C` no terminal (ou `docker compose down`). Os dados ficam guardados entre uma execução e outra.
+
+### Dados de simulação
+
+Na primeira vez o sistema já vem com:
+
+- **88 insumos** (chapas de acrílico de 2 a 10 mm e cores, MDF, ACM, PVC, neon flex 12V/24V/220V em várias cores, fitas e módulos LED, fontes, colas, vinis, tintas, ferragens e embalagens), com **preços estimados** de mercado;
+- **8 modelos de produto** (placa de acrílico, peças em MDF, neon em base de acrílico, letra caixa iluminada, letras em acrílico 10 mm, placa de PVC, fachada em ACM e adesivo);
+- **8 clientes e 7 orçamentos fictícios** para você testar.
+
+Ajuste os preços dos insumos em **Insumos** e os custos de hora de máquina, mão de obra, perda, margem e impostos em **Configurações**.
+
+### Começar a usar de verdade (zerar a simulação)
+
+Quando estiver tudo certo, com o sistema rodando, abra outro terminal na pasta e rode:
+
+```bash
+docker compose exec app npx tsx scripts/reset.ts
+```
+
+Digite `APAGAR` para confirmar. Isso apaga clientes e orçamentos de teste e zera o estoque, **mantendo** usuários, configurações, insumos e produtos. Para apagar também insumos e produtos, acrescente `--tudo` no fim do comando. A simulação não volta a ser criada depois disso.
+
+### Trocar a senha do administrador
+
+Antes do primeiro `docker compose up`, crie um arquivo `.env` na pasta com:
+
+```
+ADMIN_EMAIL=seu@email.com
+ADMIN_PASSWORD=uma-senha-forte
+AUTH_SECRET=um-texto-longo-e-aleatorio-com-mais-de-32-caracteres
+```
+
+---
+
+## Como o preço é calculado
+
+Para cada item do orçamento:
+
+- **Insumos:** cada modelo de produto diz quanto consome de cada insumo, *por m² da peça*, *por metro linear* (neon, lateral de letra caixa) ou *por unidade* (fonte, plugue).
+- **Perda:** percentual sobre os insumos (sobras de chapa).
+- **Máquina e mão de obra:** minutos fixos + minutos por m² + minutos por metro linear, vezes o custo da hora.
+- **Preço = custo ÷ (1 − (margem + impostos + comissão) ÷ 100)**, para que a margem seja sobre o preço de venda.
+
+No orçamento dá para abrir a composição de cada item e ajustar insumos, tempos e margem à mão. Ao salvar, o servidor recalcula tudo com os custos atuais.
+
+---
+
+## Para desenvolvedores
+
+Stack: Next.js 16 (App Router, Server Actions), PostgreSQL 16, Drizzle ORM, Tailwind CSS 4, Vitest.
+
+```bash
+cp .env.example .env          # ajuste DATABASE_URL para o seu Postgres
+npm install
+npm run db:migrate            # cria as tabelas
+npm run db:seed               # admin + catálogo + simulação (use -- --sem-demo para pular a simulação)
+npm run dev                   # http://localhost:3000
+npm test                      # testes do motor de cálculo
+```
+
+| Comando | O que faz |
+| --- | --- |
+| `npm run db:generate` | gera migração depois de mudar `src/db/schema.ts` |
+| `npm run db:migrate` | aplica migrações |
+| `npm run db:seed` | cria admin, configurações, catálogo e simulação (sem duplicar) |
+| `npm run db:reset-limpo` | zera a simulação (`-- --tudo` apaga também o catálogo, `-- --sim` pula a confirmação) |
+
+Estrutura:
+
+- `src/lib/pricing.ts` — motor de cálculo (funções puras, testadas em `pricing.test.ts`)
+- `src/db/schema.ts` — tabelas
+- `src/app/(app)/` — telas do sistema (orçamentos, clientes, insumos, produtos, configurações)
+- `scripts/catalog.ts` — catálogo inicial de insumos e produtos
+- `docker-compose.yml` — banco + sistema; o mesmo arquivo serve para a VPS

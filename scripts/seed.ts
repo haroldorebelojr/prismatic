@@ -1,0 +1,208 @@
+/**
+ * Uso:
+ *   npm run db:seed          → cria admin, configurações, catálogo de insumos/produtos e DADOS DE SIMULAÇÃO
+ *   npm run db:seed -- --sem-demo   → só admin, configurações e catálogo
+ */
+import bcrypt from "bcryptjs";
+import { sql } from "drizzle-orm";
+import { db, schema } from "../src/db";
+import { priceItem, quoteTotals } from "../src/lib/pricing";
+import { itemFromProduct, type ProductRow } from "../src/lib/quote-build";
+import { toPricingSettings } from "../src/lib/settings";
+import { MATERIALS, PRODUCTS } from "./catalog";
+
+const { users, settings, materials, products, customers, quotes, quoteItems } = schema;
+
+export async function ensureBase() {
+  await db
+    .insert(settings)
+    .values({
+      id: 1,
+      companyName: "Prismatic Comunicação Visual",
+      quoteTerms:
+        "Pagamento: 50% na aprovação e 50% na entrega.\nInstalação não inclusa, salvo quando descrita.\nArte final sujeita a aprovação do cliente antes da produção.",
+    })
+    .onConflictDoNothing();
+
+  const email = (process.env.ADMIN_EMAIL ?? "admin@prismatic.local").toLowerCase();
+  const password = process.env.ADMIN_PASSWORD ?? "admin123";
+  await db
+    .insert(users)
+    .values({ name: "Administrador", email, passwordHash: await bcrypt.hash(password, 10), role: "ADMIN" })
+    .onConflictDoNothing();
+  console.log(`✓ Usuário administrador: ${email}`);
+}
+
+export async function ensureCatalog() {
+  const [{ count }] = await db.select({ count: sql<number>`count(*)::int` }).from(materials);
+  if (count > 0) {
+    console.log(`• Insumos já cadastrados (${count}), catálogo mantido.`);
+    return;
+  }
+  const inserted = await db
+    .insert(materials)
+    .values(
+      MATERIALS.map((m) => ({
+        sku: m.sku,
+        name: m.name,
+        category: m.category,
+        unit: m.unit,
+        unitCost: String(m.unitCost),
+        stockQty: String(m.stock ?? 0),
+        minStockQty: String(m.min ?? 0),
+      })),
+    )
+    .returning({ id: materials.id, sku: materials.sku });
+  const idBySku = new Map(inserted.map((m) => [m.sku!, m.id]));
+
+  await db.insert(products).values(
+    PRODUCTS.map((p) => ({
+      name: p.name,
+      type: p.type,
+      description: p.description,
+      materials: p.lines.map((l) => {
+        const id = idBySku.get(l.sku);
+        if (!id) throw new Error(`SKU não encontrado no catálogo: ${l.sku}`);
+        return { materialId: id, basis: l.basis, factor: l.factor };
+      }),
+      machineMinutesFixed: String(p.machine[0]),
+      machineMinutesPerM2: String(p.machine[1]),
+      machineMinutesPerM: String(p.machine[2]),
+      laborMinutesFixed: String(p.labor[0]),
+      laborMinutesPerM2: String(p.labor[1]),
+      laborMinutesPerM: String(p.labor[2]),
+    })),
+  );
+  console.log(`✓ Catálogo: ${MATERIALS.length} insumos e ${PRODUCTS.length} modelos de produto`);
+}
+
+const DEMO_CUSTOMERS = [
+  { name: "Café Aurora Ltda", document: "12.345.678/0001-90", contactName: "Marina Souza", phone: "(11) 98888-1001", email: "contato@cafeaurora.exemplo", city: "São Paulo", state: "SP" },
+  { name: "Studio Bella Estética", document: "23.456.789/0001-01", contactName: "Paula Lima", phone: "(11) 98888-1002", email: "studio@bella.exemplo", city: "Santo André", state: "SP" },
+  { name: "Academia Força Total", document: "34.567.890/0001-12", contactName: "Ricardo Alves", phone: "(11) 98888-1003", city: "Guarulhos", state: "SP" },
+  { name: "Clínica Sorriso Pleno", document: "45.678.901/0001-23", contactName: "Dra. Helena Rocha", phone: "(11) 98888-1004", city: "São Paulo", state: "SP" },
+  { name: "Ana Carolina Mendes", document: "123.456.789-09", phone: "(11) 98888-1005", city: "Osasco", state: "SP", notes: "Cliente pessoa física: festa de casamento." },
+  { name: "Hamburgueria Brasa & Co", document: "56.789.012/0001-34", contactName: "Diego Martins", phone: "(11) 98888-1006", city: "São Paulo", state: "SP" },
+  { name: "Construtora Horizonte", document: "67.890.123/0001-45", contactName: "Eng. Fábio Costa", phone: "(11) 98888-1007", city: "Barueri", state: "SP" },
+  { name: "Loja Ponto Kids", document: "78.901.234/0001-56", contactName: "Juliana Prado", phone: "(11) 98888-1008", city: "São Bernardo do Campo", state: "SP" },
+];
+
+type DemoItem = { product: number; description: string; quantity: number; w: number; h: number; linear?: number };
+const DEMO_QUOTES: { customer: number; title: string; status: "RASCUNHO" | "ENVIADO" | "APROVADO" | "RECUSADO"; discount?: number; daysAgo: number; items: DemoItem[] }[] = [
+  { customer: 0, title: "Neon da vitrine + placa do balcão", status: "APROVADO", daysAgo: 12, items: [
+    { product: 2, description: "Neon “Aurora Café” branco quente", quantity: 1, w: 90, h: 40, linear: 4.5 },
+    { product: 0, description: "Placa de cardápio em acrílico 3 mm", quantity: 2, w: 40, h: 60 },
+  ] },
+  { customer: 1, title: "Neon instagramável rosa", status: "ENVIADO", daysAgo: 5, items: [
+    { product: 2, description: "Neon “Bella” rosa com coração", quantity: 1, w: 70, h: 50, linear: 3.8 },
+  ] },
+  { customer: 2, title: "Fachada com letra caixa", status: "APROVADO", discount: 300, daysAgo: 20, items: [
+    { product: 3, description: "Letra caixa “FORÇA TOTAL” iluminada", quantity: 1, w: 400, h: 60, linear: 18 },
+    { product: 6, description: "Fachada em ACM preto", quantity: 1, w: 600, h: 150 },
+  ] },
+  { customer: 3, title: "Sinalização interna da clínica", status: "RASCUNHO", daysAgo: 1, items: [
+    { product: 5, description: "Placas de porta (consultórios)", quantity: 8, w: 30, h: 10 },
+    { product: 4, description: "Logo em acrílico 10 mm na recepção", quantity: 1, w: 120, h: 40 },
+  ] },
+  { customer: 4, title: "Decoração de casamento", status: "ENVIADO", daysAgo: 3, items: [
+    { product: 2, description: "Neon “Ana & Pedro” branco frio", quantity: 1, w: 100, h: 45, linear: 5.2 },
+    { product: 1, description: "Topo de bolo e marcadores de mesa em MDF", quantity: 30, w: 15, h: 10 },
+  ] },
+  { customer: 5, title: "Adesivos da vitrine", status: "RECUSADO", daysAgo: 30, items: [
+    { product: 7, description: "Adesivo do logo e horários na porta", quantity: 1, w: 120, h: 90 },
+  ] },
+  { customer: 7, title: "Letras decorativas da loja", status: "RASCUNHO", daysAgo: 0, items: [
+    { product: 4, description: "Letras “Ponto Kids” coloridas", quantity: 1, w: 150, h: 35 },
+    { product: 7, description: "Adesivos de parede", quantity: 4, w: 60, h: 60 },
+  ] },
+];
+
+export async function seedDemo() {
+  const [cfg] = await db.select({ demoCleared: settings.demoCleared }).from(settings);
+  if (cfg?.demoCleared) {
+    console.log("• Dados de simulação já foram zerados antes, não serão recriados.");
+    return;
+  }
+  const [{ count }] = await db.select({ count: sql<number>`count(*)::int` }).from(quotes);
+  if (count > 0) {
+    console.log("• Já existem orçamentos, dados de simulação não foram recriados.");
+    return;
+  }
+  const custRows = await db.insert(customers).values(DEMO_CUSTOMERS).returning({ id: customers.id });
+  const prodRows = (await db.select().from(products).orderBy(products.id)) as unknown as ProductRow[];
+  const matRows = await db.select().from(materials);
+  const matById = new Map(matRows.map((m) => [m.id, m]));
+  const [s] = await db.select().from(settings);
+  const ps = toPricingSettings(s);
+  const [admin] = await db.select().from(users).limit(1);
+
+  let number = 1001;
+  for (const q of DEMO_QUOTES) {
+    const created = new Date(Date.now() - q.daysAgo * 86400000);
+    const priced = q.items.map((it, position) => {
+      const product = prodRows[it.product];
+      const input = itemFromProduct(product, matById, { quantity: it.quantity, widthCm: it.w, heightCm: it.h, linearM: it.linear ?? 0 }, ps.marginPercent);
+      return { it, product, input, result: priceItem(input, ps), position };
+    });
+    const totals = quoteTotals(priced.map((p) => p.result), q.discount ?? 0);
+    const validUntil = new Date(created.getTime() + s.quoteValidityDays * 86400000);
+    const [quote] = await db
+      .insert(quotes)
+      .values({
+        number: number++,
+        customerId: custRows[q.customer].id,
+        status: q.status,
+        title: q.title,
+        validUntil: validUntil.toISOString().slice(0, 10),
+        deliveryDays: 10,
+        discount: String(totals.discount),
+        subtotal: String(totals.subtotal),
+        total: String(totals.total),
+        totalCost: String(totals.totalCost),
+        createdById: admin?.id,
+        approvedAt: q.status === "APROVADO" ? created : null,
+        createdAt: created,
+        updatedAt: created,
+      })
+      .returning({ id: quotes.id });
+    await db.insert(quoteItems).values(
+      priced.map(({ it, product, input, result, position }) => ({
+        quoteId: quote.id,
+        position,
+        productId: product.id,
+        type: product.type as (typeof schema.productType.enumValues)[number],
+        description: it.description,
+        quantity: String(input.quantity),
+        widthCm: String(input.widthCm),
+        heightCm: String(input.heightCm),
+        linearM: String(input.linearM),
+        machineMinutes: String(input.machineMinutes),
+        laborMinutes: String(input.laborMinutes),
+        extraCost: "0",
+        marginPercent: String(input.marginPercent),
+        materials: result.materials.map((m) => ({
+          materialId: m.materialId, name: m.name, unit: m.unit, basis: m.basis, factor: m.factor,
+          unitCost: m.unitCost, consumption: m.consumption, cost: m.cost,
+        })),
+        unitCost: String(result.unitCost),
+        unitPrice: String(result.unitPrice),
+        totalPrice: String(result.totalPrice),
+      })),
+    );
+  }
+  console.log(`✓ Simulação: ${DEMO_CUSTOMERS.length} clientes e ${DEMO_QUOTES.length} orçamentos`);
+}
+
+async function main() {
+  await ensureBase();
+  await ensureCatalog();
+  if (!process.argv.includes("--sem-demo")) await seedDemo();
+  process.exit(0);
+}
+
+if (process.argv[1]?.endsWith("seed.ts")) {
+  main().catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });
+}

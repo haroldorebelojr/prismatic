@@ -1,0 +1,36 @@
+# Rodar localmente:  docker compose up --build
+# Depois abra http://localhost:3000  (usuário: admin@prismatic.local / senha: admin123)
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: prismatic
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-prismatic}
+      POSTGRES_DB: prismatic
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U prismatic"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://prismatic:${DB_PASSWORD:-prismatic}@db:5432/prismatic
+      AUTH_SECRET: ${AUTH_SECRET:-troque-esta-chave-antes-de-ir-para-a-vps}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@prismatic.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123}
+      # true = cria clientes e orçamentos de simulação na primeira vez
+      SEED_DEMO: ${SEED_DEMO:-true}
+    ports:
+      - "${APP_PORT:-3000}:3000"
+
+volumes:
+  dbdata:

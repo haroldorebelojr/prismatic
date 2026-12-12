@@ -1,0 +1,99 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { asc, eq } from "drizzle-orm";
+import { db, schema } from "@/db";
+import { PageHeader, StatusBadge } from "@/components/ui";
+import { dateBR, money, number, PRODUCT_TYPE_LABEL, QUOTE_STATUS_LABEL, UNIT_LABEL } from "@/lib/format";
+import { deleteQuote, duplicateQuote, setQuoteStatus } from "../actions";
+
+export default async function QuotePage({ params }: PageProps<"/orcamentos/[id]">) {
+  const { id } = await params;
+  const [row] = await db
+    .select({ q: schema.quotes, c: schema.customers })
+    .from(schema.quotes)
+    .innerJoin(schema.customers, eq(schema.customers.id, schema.quotes.customerId))
+    .where(eq(schema.quotes.id, Number(id)));
+  if (!row) notFound();
+  const { q, c } = row;
+  const items = await db.select().from(schema.quoteItems).where(eq(schema.quoteItems.quoteId, q.id)).orderBy(asc(schema.quoteItems.position));
+  const profit = Number(q.total) - Number(q.totalCost);
+
+  return (
+    <>
+      <PageHeader
+        title={`Orçamento nº ${q.number}`}
+        subtitle={<><StatusBadge status={q.status} /> <span className="ml-2">{q.title}</span></>}
+        actions={
+          <>
+            <Link href={`/orcamentos/${q.id}/imprimir`} className="btn-secondary">Imprimir / PDF</Link>
+            <Link href={`/orcamentos/${q.id}/editar`} className="btn-primary">Editar</Link>
+          </>
+        }
+      />
+
+      <div className="mb-6 grid gap-4 md:grid-cols-4">
+        <div className="card p-4"><div className="text-xs text-slate-500">Cliente</div><Link href={`/clientes/${c.id}`} className="font-medium text-indigo-700 hover:underline">{c.name}</Link></div>
+        <div className="card p-4"><div className="text-xs text-slate-500">Total</div><div className="text-lg font-semibold">{money(q.total)}</div></div>
+        <div className="card p-4"><div className="text-xs text-slate-500">Custo estimado</div><div className="text-lg font-semibold">{money(q.totalCost)}</div></div>
+        <div className="card p-4"><div className="text-xs text-slate-500">Resultado bruto</div><div className={`text-lg font-semibold ${profit < 0 ? "text-rose-700" : "text-emerald-700"}`}>{money(profit)}</div></div>
+      </div>
+
+      <div className="card mb-6 overflow-x-auto">
+        <table className="table">
+          <thead><tr><th>Item</th><th>Tipo</th><th>Medidas</th><th className="text-right">Qtd</th><th className="text-right">Custo un.</th><th className="text-right">Preço un.</th><th className="text-right">Total</th></tr></thead>
+          <tbody>
+            {items.map((it) => (
+              <tr key={it.id}>
+                <td>
+                  <div className="font-medium">{it.description}</div>
+                  <details className="text-xs text-slate-500">
+                    <summary className="cursor-pointer">Insumos e tempos</summary>
+                    <ul className="mt-1 space-y-0.5">
+                      {it.materials.map((m, i) => <li key={i}>{m.name}: {number(m.consumption)} {UNIT_LABEL[m.unit]} × {money(m.unitCost)} = {money(m.cost)}</li>)}
+                      <li>Máquina: {number(it.machineMinutes)} min · Mão de obra: {number(it.laborMinutes)} min · Margem: {number(it.marginPercent)}%</li>
+                    </ul>
+                  </details>
+                </td>
+                <td className="text-slate-600">{PRODUCT_TYPE_LABEL[it.type]}</td>
+                <td className="whitespace-nowrap text-slate-600">
+                  {Number(it.widthCm) > 0 && `${number(it.widthCm)} × ${number(it.heightCm)} cm`}
+                  {Number(it.linearM) > 0 && <div>{number(it.linearM)} m lineares</div>}
+                </td>
+                <td className="text-right">{number(it.quantity)}</td>
+                <td className="text-right text-slate-500">{money(it.unitCost)}</td>
+                <td className="text-right">{money(it.unitPrice)}</td>
+                <td className="text-right font-medium">{money(it.totalPrice)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot className="text-sm">
+            <tr><td colSpan={6} className="text-right">Subtotal</td><td className="text-right">{money(q.subtotal)}</td></tr>
+            {Number(q.discount) > 0 && <tr><td colSpan={6} className="text-right">Desconto</td><td className="text-right">− {money(q.discount)}</td></tr>}
+            <tr><td colSpan={6} className="text-right font-semibold">Total</td><td className="text-right font-semibold">{money(q.total)}</td></tr>
+          </tfoot>
+        </table>
+      </div>
+
+      <div className="mb-6 grid gap-4 text-sm md:grid-cols-3">
+        <div className="card p-4"><span className="text-slate-500">Criado em</span> {dateBR(q.createdAt)}</div>
+        <div className="card p-4"><span className="text-slate-500">Válido até</span> {dateBR(q.validUntil) || "—"}</div>
+        <div className="card p-4"><span className="text-slate-500">Prazo</span> {q.deliveryDays ? `${q.deliveryDays} dias úteis` : "—"}</div>
+      </div>
+      {q.notes && <div className="card mb-6 whitespace-pre-line p-4 text-sm">{q.notes}</div>}
+
+      <div className="card flex flex-wrap items-center gap-2 p-4">
+        <span className="mr-2 text-sm text-slate-500">Mudar status:</span>
+        {(["ENVIADO", "APROVADO", "RECUSADO", "CANCELADO", "RASCUNHO"] as const).filter((s) => s !== q.status).map((s) => (
+          <form key={s} action={setQuoteStatus}>
+            <input type="hidden" name="id" value={q.id} />
+            <input type="hidden" name="status" value={s} />
+            <button className={s === "APROVADO" ? "btn-primary" : "btn-secondary"}>{QUOTE_STATUS_LABEL[s]}</button>
+          </form>
+        ))}
+        <span className="flex-1" />
+        <form action={duplicateQuote}><input type="hidden" name="id" value={q.id} /><button className="btn-secondary">Duplicar</button></form>
+        <form action={deleteQuote}><input type="hidden" name="id" value={q.id} /><button className="btn-danger">Excluir</button></form>
+      </div>
+    </>
+  );
+}
