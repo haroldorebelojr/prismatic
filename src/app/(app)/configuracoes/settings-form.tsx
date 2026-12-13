@@ -4,7 +4,7 @@ import { useFormAction } from "@/components/use-form-action";
 import { Field, FormError } from "@/components/ui";
 import { saveSettings } from "./actions";
 
-type S = Record<string, string | number | null | Date>;
+type S = Record<string, string | number | boolean | null | Date>;
 
 export function SettingsForm({ s }: { s: S }) {
   const [state, action, pending] = useFormAction(saveSettings);
