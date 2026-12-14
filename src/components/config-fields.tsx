@@ -2,14 +2,18 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Help } from "./help";
 
 /** Campo numérico controlado, com rótulo e dica. */
 export function Num({
-  label, value, onChange, hint, step = "any", suffix,
-}: { label: string; value: number; onChange: (n: number) => void; hint?: string; step?: string; suffix?: string }) {
+  label, value, onChange, hint, step = "any", suffix, help,
+}: { label: string; value: number; onChange: (n: number) => void; hint?: string; step?: string; suffix?: string; help?: ReactNode }) {
   return (
     <label className="block">
-      <span className="label">{label}</span>
+      <span className="label">
+        {label}
+        {help && <Help title={label}>{help}</Help>}
+      </span>
       <div className="flex items-center gap-2">
         <input type="number" min={0} step={step} value={Number.isFinite(value) ? value : 0} onChange={(e) => onChange(Number(e.target.value))} className="input" />
         {suffix && <span className="whitespace-nowrap text-xs text-slate-500">{suffix}</span>}

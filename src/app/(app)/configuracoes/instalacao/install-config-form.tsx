@@ -5,6 +5,8 @@ import { cellNum, cellText, Num, RowsEditor } from "@/components/config-fields";
 import { FormError } from "@/components/ui";
 import { RISK_HINT, RISK_LABEL, SCHEDULE_LABEL, type InstallConfig, type Risk, type Schedule } from "@/lib/calc-config";
 import { saveInstallConfig } from "../calc-actions";
+import { Help } from "@/components/help";
+import { INSTALL_CONFIG_HELP } from "@/lib/calc-help";
 
 export function InstallConfigForm({ initial }: { initial: InstallConfig }) {
   const [c, setC] = useState(initial);
@@ -16,17 +18,17 @@ export function InstallConfigForm({ initial }: { initial: InstallConfig }) {
     <div className="space-y-6">
       <section className="card grid gap-4 p-6 md:grid-cols-4">
         <h2 className="font-semibold md:col-span-4">Deslocamento, materiais e repasse</h2>
-        <Num label="Custo do veículo" suffix="R$/km" value={c.costPerKm} onChange={(costPerKm) => set({ costPerKm })} hint="Combustível, desgaste, pedágio médio" />
-        <Num label="Velocidade média" suffix="km/h" value={c.avgSpeedKmh} onChange={(avgSpeedKmh) => set({ avgSpeedKmh })} hint="Para o tempo de viagem da equipe" />
-        <Num label="Fixação por peça" suffix="R$" value={c.fixingCostPerPiece} onChange={(fixingCostPerPiece) => set({ fixingCostPerPiece })} hint="Chumbadores, parafusos, silicone" />
-        <Num label="EPI e seguro" suffix="% da mão de obra" value={c.epiPercent} onChange={(epiPercent) => set({ epiPercent })} />
-        <Num label="Elétrica: material" suffix="R$/m" value={c.electricalCostPerM} onChange={(electricalCostPerM) => set({ electricalCostPerM })} />
+        <Num label="Custo do veículo" help={INSTALL_CONFIG_HELP.costPerKm} suffix="R$/km" value={c.costPerKm} onChange={(costPerKm) => set({ costPerKm })} hint="Combustível, desgaste, pedágio médio" />
+        <Num label="Velocidade média" help={INSTALL_CONFIG_HELP.avgSpeedKmh} suffix="km/h" value={c.avgSpeedKmh} onChange={(avgSpeedKmh) => set({ avgSpeedKmh })} hint="Para o tempo de viagem da equipe" />
+        <Num label="Fixação por peça" help={INSTALL_CONFIG_HELP.fixing} suffix="R$" value={c.fixingCostPerPiece} onChange={(fixingCostPerPiece) => set({ fixingCostPerPiece })} hint="Chumbadores, parafusos, silicone" />
+        <Num label="EPI e seguro" help={INSTALL_CONFIG_HELP.epiPercent} suffix="% da mão de obra" value={c.epiPercent} onChange={(epiPercent) => set({ epiPercent })} />
+        <Num label="Elétrica: material" help={INSTALL_CONFIG_HELP.electrical} suffix="R$/m" value={c.electricalCostPerM} onChange={(electricalCostPerM) => set({ electricalCostPerM })} />
         <Num label="Elétrica: tempo" suffix="min/m" value={c.electricalMinutesPerM} onChange={(electricalMinutesPerM) => set({ electricalMinutesPerM })} />
-        <Num label="Margem de repasse" suffix="%" value={c.passThroughMarginPercent} onChange={(passThroughMarginPercent) => set({ passThroughMarginPercent })} hint="Sobre aluguel de equipamento e taxas" />
+        <Num label="Margem de repasse" help={INSTALL_CONFIG_HELP.passThroughMarginPercent} suffix="%" value={c.passThroughMarginPercent} onChange={(passThroughMarginPercent) => set({ passThroughMarginPercent })} hint="Sobre aluguel de equipamento e taxas" />
       </section>
 
       <section className="card grid gap-4 p-6 md:grid-cols-4">
-        <h2 className="font-semibold md:col-span-4">Multiplicadores de tempo</h2>
+        <h2 className="font-semibold md:col-span-4">Multiplicadores de tempo<Help title="Multiplicadores de tempo">{INSTALL_CONFIG_HELP.riskMultipliers} {INSTALL_CONFIG_HELP.scheduleMultipliers}</Help></h2>
         {(Object.keys(RISK_LABEL) as Risk[]).map((r) => (
           <Num key={r} label={`Risco ${RISK_LABEL[r].toLowerCase()}`} hint={RISK_HINT[r]} value={c.riskMultipliers[r]} onChange={(v) => set({ riskMultipliers: { ...c.riskMultipliers, [r]: v } })} />
         ))}
@@ -36,7 +38,7 @@ export function InstallConfigForm({ initial }: { initial: InstallConfig }) {
       </section>
 
       <section className="card p-6">
-        <h2 className="mb-1 font-semibold">Faixas de altura</h2>
+        <h2 className="mb-1 font-semibold">Faixas de altura<Help title="Faixas de altura">{INSTALL_CONFIG_HELP.heightBands}</Help></h2>
         <p className="mb-4 text-sm text-slate-500">A altura de trabalho cai na primeira faixa cujo limite ela não passa.</p>
         <RowsEditor
           rows={c.heightBands}
@@ -52,7 +54,7 @@ export function InstallConfigForm({ initial }: { initial: InstallConfig }) {
       </section>
 
       <section className="card p-6">
-        <h2 className="mb-1 font-semibold">Posições de instalação</h2>
+        <h2 className="mb-1 font-semibold">Posições de instalação<Help title="Posições de instalação">{INSTALL_CONFIG_HELP.positions}</Help></h2>
         <p className="mb-4 text-sm text-slate-500">Tempo base de uma pessoa = peças × min/peça + área × min/m², antes dos multiplicadores.</p>
         <RowsEditor
           rows={c.positions}
@@ -68,7 +70,7 @@ export function InstallConfigForm({ initial }: { initial: InstallConfig }) {
       </section>
 
       <section className="card p-6">
-        <h2 className="mb-4 font-semibold">Superfícies</h2>
+        <h2 className="mb-4 font-semibold">Superfícies<Help title="Superfícies">{INSTALL_CONFIG_HELP.surfaces}</Help></h2>
         <RowsEditor
           rows={c.surfaces}
           onChange={(surfaces) => set({ surfaces })}
@@ -82,7 +84,7 @@ export function InstallConfigForm({ initial }: { initial: InstallConfig }) {
       </section>
 
       <section className="card p-6">
-        <h2 className="mb-1 font-semibold">Equipamentos</h2>
+        <h2 className="mb-1 font-semibold">Equipamentos<Help title="Equipamentos">{INSTALL_CONFIG_HELP.equipment}</Help></h2>
         <p className="mb-4 text-sm text-slate-500">Valores iniciais são estimativas. Troque pelos preços dos seus fornecedores.</p>
         <RowsEditor
           rows={c.equipment}

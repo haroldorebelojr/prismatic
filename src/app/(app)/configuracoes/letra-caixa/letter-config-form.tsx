@@ -6,6 +6,8 @@ import { FormError } from "@/components/ui";
 import { LIGHTING_LABEL, type LetterConfig, type Lighting } from "@/lib/calc-config";
 import { money, UNIT_LABEL } from "@/lib/format";
 import { saveLetterConfig } from "../calc-actions";
+import { Help } from "@/components/help";
+import { LETTER_CONFIG_HELP } from "@/lib/calc-help";
 
 type Mat = { id: number; name: string; unit: string; unitCost: string; category: string };
 
@@ -35,7 +37,7 @@ export function LetterConfigForm({ initial, materials }: { initial: LetterConfig
   return (
     <div className="space-y-6">
       <section className="card p-6">
-        <h2 className="mb-1 font-semibold">Fontes (tipos de letra)</h2>
+        <h2 className="mb-1 font-semibold">Fontes (tipos de letra)<Help title="Fontes (tipos de letra)">{LETTER_CONFIG_HELP.fonts}</Help></h2>
         <p className="mb-4 text-sm text-slate-500">
           Largura = altura × fator de largura. Perímetro = altura × fator de perímetro. Preenchimento = quanto da caixa da letra é material (um “I” ocupa pouco, um “M” muito).
         </p>
@@ -54,10 +56,10 @@ export function LetterConfigForm({ initial, materials }: { initial: LetterConfig
       </section>
 
       <section className="card grid gap-4 p-6 md:grid-cols-4">
-        <h2 className="font-semibold md:col-span-4">Chapa e iluminação</h2>
-        <Num label="Aproveitamento da chapa (0 a 1)" value={c.sheetYield} onChange={(sheetYield) => set({ sheetYield })} hint="0,70 = 30% vira sobra ao recortar letras" />
-        <Num label="Watts por módulo de LED" value={c.ledWattsPerModule} onChange={(ledWattsPerModule) => set({ ledWattsPerModule })} />
-        <Num label="Folga da fonte" value={c.powerMargin} onChange={(powerMargin) => set({ powerMargin })} hint="1,25 = fonte 25% acima do consumo" />
+        <h2 className="font-semibold md:col-span-4">Chapa e iluminação<Help title="Chapa e iluminação">{LETTER_CONFIG_HELP.ledModulesPerM2}</Help></h2>
+        <Num label="Aproveitamento da chapa (0 a 1)" help={LETTER_CONFIG_HELP.sheetYield} value={c.sheetYield} onChange={(sheetYield) => set({ sheetYield })} hint="0,70 = 30% vira sobra ao recortar letras" />
+        <Num label="Watts por módulo de LED" help={LETTER_CONFIG_HELP.ledWattsPerModule} value={c.ledWattsPerModule} onChange={(ledWattsPerModule) => set({ ledWattsPerModule })} />
+        <Num label="Folga da fonte" help={LETTER_CONFIG_HELP.powerMargin} value={c.powerMargin} onChange={(powerMargin) => set({ powerMargin })} hint="1,25 = fonte 25% acima do consumo" />
         <div />
         {(Object.keys(LIGHTING_LABEL) as Lighting[]).map((l) => (
           <Num key={l} label={`Módulos por m² — ${LIGHTING_LABEL[l]}`} value={c.ledModulesPerM2[l]} onChange={(v) => set({ ledModulesPerM2: { ...c.ledModulesPerM2, [l]: v } })} />
@@ -65,26 +67,26 @@ export function LetterConfigForm({ initial, materials }: { initial: LetterConfig
       </section>
 
       <section className="card grid gap-4 p-6 md:grid-cols-4">
-        <h2 className="font-semibold md:col-span-4">Tempos e consumos</h2>
+        <h2 className="font-semibold md:col-span-4">Tempos e consumos<Help title="Tempos e consumos">{LETTER_CONFIG_HELP.times}</Help></h2>
         <Num label="Corte a laser" suffix="min/m" value={c.cutMinutesPerM} onChange={(cutMinutesPerM) => set({ cutMinutesPerM })} hint="Por metro de contorno, frente e fundo" />
         <Num label="Montagem da lateral" suffix="min/m" value={c.assemblyMinutesPerM} onChange={(assemblyMinutesPerM) => set({ assemblyMinutesPerM })} />
         <Num label="LED e fiação" suffix="min/letra" value={c.ledMinutesPerLetter} onChange={(ledMinutesPerLetter) => set({ ledMinutesPerLetter })} />
         <Num label="Pintura" suffix="min/m²" value={c.paintMinutesPerM2} onChange={(paintMinutesPerM2) => set({ paintMinutesPerM2 })} />
         <Num label="Teste e embalagem" suffix="min/trabalho" value={c.testMinutesPerJob} onChange={(testMinutesPerJob) => set({ testMinutesPerJob })} />
-        <Num label="Tinta" suffix="L/m²" value={c.paintLitersPerM2} onChange={(paintLitersPerM2) => set({ paintLitersPerM2 })} />
+        <Num label="Tinta" help={LETTER_CONFIG_HELP.consumption} suffix="L/m²" value={c.paintLitersPerM2} onChange={(paintLitersPerM2) => set({ paintLitersPerM2 })} />
         <Num label="Cola" suffix="L/m² de frente" value={c.glueLitersPerM2} onChange={(glueLitersPerM2) => set({ glueLitersPerM2 })} />
         <Num label="Cabo" suffix="m/letra" value={c.cableMetersPerLetter} onChange={(cableMetersPerLetter) => set({ cableMetersPerLetter })} />
       </section>
 
       <section className="card grid gap-4 p-6 md:grid-cols-4">
-        <h2 className="font-semibold md:col-span-4">Preço de referência do mercado</h2>
+        <h2 className="font-semibold md:col-span-4">Preço de referência do mercado<Help title="Preço de referência do mercado">{LETTER_CONFIG_HELP.refPrice}</Help></h2>
         <Num label="Mínimo por cm de altura por letra (R$)" value={c.refPricePerCmMin} onChange={(refPricePerCmMin) => set({ refPricePerCmMin })} />
         <Num label="Máximo por cm de altura por letra (R$)" value={c.refPricePerCmMax} onChange={(refPricePerCmMax) => set({ refPricePerCmMax })} />
         <p className="text-sm text-slate-500 md:col-span-2">Com a faixa preenchida, o orçamento avisa quando o preço calculado sair dela. Deixe 0 para não avisar.</p>
       </section>
 
       <section className="card grid gap-4 p-6 md:grid-cols-2">
-        <h2 className="font-semibold md:col-span-2">Insumos usados pela calculadora</h2>
+        <h2 className="font-semibold md:col-span-2">Insumos usados pela calculadora<Help title="Insumos usados pela calculadora">{LETTER_CONFIG_HELP.materials}</Help></h2>
         {MATERIAL_ROLES.map((r) => (
           <label key={r.key} className="block">
             <span className="label">{r.label}</span>
@@ -95,7 +97,7 @@ export function LetterConfigForm({ initial, materials }: { initial: LetterConfig
       </section>
 
       <section className="card p-6">
-        <h2 className="mb-1 font-semibold">Fontes de alimentação</h2>
+        <h2 className="mb-1 font-semibold">Fontes de alimentação<Help title="Fontes de alimentação">{LETTER_CONFIG_HELP.powerSupplies}</Help></h2>
         <p className="mb-4 text-sm text-slate-500">O sistema escolhe a menor que cobre o consumo; se nenhuma bastar, usa várias da maior.</p>
         <RowsEditor
           rows={c.powerSupplies}

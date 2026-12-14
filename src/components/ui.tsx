@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { QUOTE_STATUS_COLOR, QUOTE_STATUS_LABEL } from "@/lib/format";
+import { Help } from "./help";
 
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
@@ -22,10 +23,15 @@ export function LinkButton({ href, children, variant = "primary" }: { href: stri
   );
 }
 
-export function Field({ label, children, className = "", hint }: { label: string; children: ReactNode; className?: string; hint?: string }) {
+export function Field({
+  label, children, className = "", hint, help,
+}: { label: string; children: ReactNode; className?: string; hint?: string; help?: ReactNode }) {
   return (
     <label className={`block ${className}`}>
-      <span className="label">{label}</span>
+      <span className="label">
+        {label}
+        {help && <Help title={label}>{help}</Help>}
+      </span>
       {children}
       {hint && <span className="mt-1 block text-xs text-slate-400">{hint}</span>}
     </label>

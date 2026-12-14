@@ -1,6 +1,10 @@
 "use client";
 
 import { Field } from "@/components/ui";
+import { Help } from "@/components/help";
+import { INSTALL_HELP, LETTER_HELP } from "@/lib/calc-help";
+import type { ItemResult, PricingSettings } from "@/lib/pricing";
+import { GuideBox, InstallDiagram, InstallSteps, LetterDiagram, LetterSteps } from "./calc-guide";
 import { LIGHTING_LABEL, RISK_HINT, RISK_LABEL, SCHEDULE_LABEL, type InstallConfig, type LetterConfig, type Lighting, type Risk, type Schedule } from "@/lib/calc-config";
 import { suggestedRisk, type InstallInput, type InstallResult } from "@/lib/install";
 import type { LetterInput, LetterResult, MaterialInfo } from "@/lib/letter";
@@ -31,15 +35,18 @@ function Warnings({ list }: { list: string[] }) {
 }
 
 export function LetterPanel({
-  input, onChange, result, cfg, materials, unitPrice,
+  input, onChange, result, cfg, materials, price, settings, marginPercent,
 }: {
   input: LetterInput;
   onChange: (patch: Partial<LetterInput>) => void;
   result: LetterResult;
   cfg: LetterConfig;
   materials: (MaterialInfo & { category: string })[];
-  unitPrice: number;
+  price: ItemResult;
+  settings: PricingSettings;
+  marginPercent: number;
 }) {
+  const unitPrice = price.unitPrice;
   const sheetOptions = materials.filter((m) => m.unit === "M2" || m.unit === "M");
   const matSelect = (value: number | null, set: (id: number | null) => void, allowNone = true) => (
     <select value={value ?? ""} onChange={(e) => set(e.target.value ? Number(e.target.value) : null)} className="input">
@@ -58,30 +65,31 @@ export function LetterPanel({
   return (
     <div className="mt-4 space-y-4 rounded-lg border border-indigo-100 bg-indigo-50/40 p-4">
       <div className="grid gap-4 md:grid-cols-12">
-        <Field label="Texto das letras" className="md:col-span-5" hint="Espaços não contam">
+        <Field label="Texto das letras" help={LETTER_HELP.text} className="md:col-span-5" hint="Espaços não contam">
           <input value={input.text} onChange={(e) => onChange({ text: e.target.value })} placeholder="Ex.: FORÇA TOTAL" className="input" />
         </Field>
-        <Field label="Nº de letras (opcional)" className="md:col-span-2" hint="Substitui a contagem">
+        <Field label="Nº de letras (opcional)" help={LETTER_HELP.letterCount} className="md:col-span-2" hint="Substitui a contagem">
           {numInput(input.letterCount, (letterCount) => onChange({ letterCount }))}
         </Field>
-        <Field label="Altura da letra (cm)" className="md:col-span-2">{numInput(input.heightCm, (heightCm) => onChange({ heightCm }))}</Field>
-        <Field label="Profundidade (cm)" className="md:col-span-3">{numInput(input.depthCm, (depthCm) => onChange({ depthCm }))}</Field>
-        <Field label="Fonte" className="md:col-span-4">
+        <Field label="Altura da letra (cm)" help={LETTER_HELP.heightCm} className="md:col-span-2">{numInput(input.heightCm, (heightCm) => onChange({ heightCm }))}</Field>
+        <Field label="Profundidade (cm)" help={LETTER_HELP.depthCm} className="md:col-span-3">{numInput(input.depthCm, (depthCm) => onChange({ depthCm }))}</Field>
+        <Field label="Fonte" help={LETTER_HELP.fontIndex} className="md:col-span-4">
           <select value={input.fontIndex} onChange={(e) => onChange({ fontIndex: Number(e.target.value) })} className="input">
             {cfg.fonts.map((f, i) => <option key={i} value={i}>{f.name}</option>)}
           </select>
         </Field>
-        <Field label="Iluminação" className="md:col-span-4">
+        <Field label="Iluminação" help={LETTER_HELP.lighting} className="md:col-span-4">
           <select value={input.lighting} onChange={(e) => onChange({ lighting: e.target.value as Lighting })} className="input">
             {(Object.keys(LIGHTING_LABEL) as Lighting[]).map((l) => <option key={l} value={l}>{LIGHTING_LABEL[l]}</option>)}
           </select>
         </Field>
         <label className="flex items-center gap-2 self-end pb-2 text-sm md:col-span-4">
           <input type="checkbox" checked={input.paintSide} onChange={(e) => onChange({ paintSide: e.target.checked })} /> Pintar a lateral
+          <Help title="Pintar a lateral">{LETTER_HELP.paintSide}</Help>
         </label>
-        <Field label="Frente" className="md:col-span-4">{matSelect(input.frontMaterialId, (frontMaterialId) => onChange({ frontMaterialId }))}</Field>
-        <Field label="Fundo" className="md:col-span-4">{matSelect(input.backMaterialId, (backMaterialId) => onChange({ backMaterialId }))}</Field>
-        <Field label="Lateral" className="md:col-span-4">{matSelect(input.sideMaterialId, (sideMaterialId) => onChange({ sideMaterialId }))}</Field>
+        <Field label="Frente" help={LETTER_HELP.front} className="md:col-span-4">{matSelect(input.frontMaterialId, (frontMaterialId) => onChange({ frontMaterialId }))}</Field>
+        <Field label="Fundo" help={LETTER_HELP.back} className="md:col-span-4">{matSelect(input.backMaterialId, (backMaterialId) => onChange({ backMaterialId }))}</Field>
+        <Field label="Lateral" help={LETTER_HELP.side} className="md:col-span-4">{matSelect(input.sideMaterialId, (sideMaterialId) => onChange({ sideMaterialId }))}</Field>
       </div>
       <div className="grid gap-2 text-sm sm:grid-cols-4 lg:grid-cols-8">
         <Stat label="Letras" value={String(result.letters)} />
@@ -94,56 +102,64 @@ export function LetterPanel({
         <Stat label="Por cm de altura" value={money(perCm)} />
       </div>
       <Warnings list={warnings} />
+      <GuideBox
+        diagram={<LetterDiagram input={input} result={result} cfg={cfg} />}
+        steps={<LetterSteps input={input} result={result} cfg={cfg} price={price} settings={settings} marginPercent={marginPercent} />}
+      />
     </div>
   );
 }
 
 export function InstallPanel({
-  input, onChange, result, cfg,
+  input, onChange, result, cfg, price, settings, marginPercent, passMarginPercent,
 }: {
   input: InstallInput;
   onChange: (patch: Partial<InstallInput>) => void;
   result: InstallResult;
   cfg: InstallConfig;
+  price: ItemResult;
+  settings: PricingSettings;
+  marginPercent: number;
+  passMarginPercent: number;
 }) {
   return (
     <div className="mt-4 space-y-4 rounded-lg border border-amber-100 bg-amber-50/40 p-4">
       <div className="grid gap-4 md:grid-cols-12">
-        <Field label="Distância da oficina (km, ida)" className="md:col-span-3">{numInput(input.distanceKm, (distanceKm) => onChange({ distanceKm }))}</Field>
-        <Field label="Altura de trabalho (m)" className="md:col-span-3" hint={`Multiplicador ${number(result.heightMultiplier)}×`}>
+        <Field label="Distância da oficina (km, ida)" help={INSTALL_HELP.distanceKm} className="md:col-span-3">{numInput(input.distanceKm, (distanceKm) => onChange({ distanceKm }))}</Field>
+        <Field label="Altura de trabalho (m)" help={INSTALL_HELP.heightM} className="md:col-span-3" hint={`Multiplicador ${number(result.heightMultiplier)}×`}>
           {numInput(input.heightM, (heightM) => onChange({ heightM, risk: suggestedRisk(heightM) }))}
         </Field>
-        <Field label="Posição" className="md:col-span-3">
+        <Field label="Posição" help={INSTALL_HELP.positionIndex} className="md:col-span-3">
           <select value={input.positionIndex} onChange={(e) => onChange({ positionIndex: Number(e.target.value) })} className="input">
             {cfg.positions.map((p, i) => <option key={i} value={i}>{p.name}</option>)}
           </select>
         </Field>
-        <Field label="Superfície" className="md:col-span-3">
+        <Field label="Superfície" help={INSTALL_HELP.surfaceIndex} className="md:col-span-3">
           <select value={input.surfaceIndex} onChange={(e) => onChange({ surfaceIndex: Number(e.target.value) })} className="input">
             {cfg.surfaces.map((s, i) => <option key={i} value={i}>{s.name}</option>)}
           </select>
         </Field>
-        <Field label="Peças a instalar" className="md:col-span-2">{numInput(input.pieces, (pieces) => onChange({ pieces }))}</Field>
-        <Field label="Área (m²)" className="md:col-span-2">{numInput(input.areaM2, (areaM2) => onChange({ areaM2 }))}</Field>
-        <Field label="Grau de risco" className="md:col-span-3" hint={RISK_HINT[input.risk]}>
+        <Field label="Peças a instalar" help={INSTALL_HELP.pieces} className="md:col-span-2">{numInput(input.pieces, (pieces) => onChange({ pieces }))}</Field>
+        <Field label="Área (m²)" help={INSTALL_HELP.areaM2} className="md:col-span-2">{numInput(input.areaM2, (areaM2) => onChange({ areaM2 }))}</Field>
+        <Field label="Grau de risco" help={INSTALL_HELP.risk} className="md:col-span-3" hint={RISK_HINT[input.risk]}>
           <select value={input.risk} onChange={(e) => onChange({ risk: e.target.value as Risk })} className="input">
             {(Object.keys(RISK_LABEL) as Risk[]).map((r) => <option key={r} value={r}>{RISK_LABEL[r]}</option>)}
           </select>
         </Field>
-        <Field label="Horário" className="md:col-span-3">
+        <Field label="Horário" help={INSTALL_HELP.schedule} className="md:col-span-3">
           <select value={input.schedule} onChange={(e) => onChange({ schedule: e.target.value as Schedule })} className="input">
             {(Object.keys(SCHEDULE_LABEL) as Schedule[]).map((s) => <option key={s} value={s}>{SCHEDULE_LABEL[s]}</option>)}
           </select>
         </Field>
-        <Field label="Equipe (pessoas)" className="md:col-span-2">{numInput(input.team, (team) => onChange({ team }))}</Field>
-        <Field label="Equipamento" className="md:col-span-4">
+        <Field label="Equipe (pessoas)" help={INSTALL_HELP.team} className="md:col-span-2">{numInput(input.team, (team) => onChange({ team }))}</Field>
+        <Field label="Equipamento" help={INSTALL_HELP.equipmentIndex} className="md:col-span-4">
           <select value={input.equipmentIndex} onChange={(e) => onChange({ equipmentIndex: Number(e.target.value) })} className="input">
             {cfg.equipment.map((q, i) => <option key={i} value={i}>{q.name}{q.dailyRate ? ` (${money(q.dailyRate)}/dia)` : ""}</option>)}
           </select>
         </Field>
-        <Field label="Diárias" className="md:col-span-2">{numInput(input.equipmentDays, (equipmentDays) => onChange({ equipmentDays }))}</Field>
-        <Field label="Puxar elétrica (m)" className="md:col-span-3">{numInput(input.electricalM, (electricalM) => onChange({ electricalM }))}</Field>
-        <Field label="Taxas: ART, licença (R$)" className="md:col-span-3">{numInput(input.fees, (fees) => onChange({ fees }))}</Field>
+        <Field label="Diárias" help={INSTALL_HELP.equipmentDays} className="md:col-span-2">{numInput(input.equipmentDays, (equipmentDays) => onChange({ equipmentDays }))}</Field>
+        <Field label="Puxar elétrica (m)" help={INSTALL_HELP.electricalM} className="md:col-span-3">{numInput(input.electricalM, (electricalM) => onChange({ electricalM }))}</Field>
+        <Field label="Taxas: ART, licença (R$)" help={INSTALL_HELP.fees} className="md:col-span-3">{numInput(input.fees, (fees) => onChange({ fees }))}</Field>
       </div>
       <div className="grid gap-2 text-sm sm:grid-cols-4 lg:grid-cols-8">
         <Stat label="Tempo base" value={hours(result.baseMinutes)} />
@@ -157,6 +173,10 @@ export function InstallPanel({
       </div>
       <p className="text-xs text-slate-500">Equipamento e taxas entram com margem de repasse de {number(cfg.passThroughMarginPercent)}%; o resto com a margem do item.</p>
       <Warnings list={result.warnings} />
+      <GuideBox
+        diagram={<InstallDiagram input={input} result={result} cfg={cfg} />}
+        steps={<InstallSteps input={input} result={result} cfg={cfg} price={price} settings={settings} marginPercent={marginPercent} passMarginPercent={passMarginPercent} />}
+      />
     </div>
   );
 }

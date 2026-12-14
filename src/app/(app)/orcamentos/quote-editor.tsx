@@ -310,11 +310,22 @@ export function QuoteEditor({ initial, customers, products, materials, settings,
                 result={derived.letter}
                 cfg={calcConfig.letter}
                 materials={materials.map((m) => ({ ...matInfo.get(m.id)!, category: m.category }))}
-                unitPrice={r.unitPrice}
+                price={r}
+                settings={settings}
+                marginPercent={views[idx].it.marginPercent}
               />
             )}
             {it.calc?.kind === "INSTALACAO" && derived?.install && (
-              <InstallPanel input={it.calc.input} onChange={(patch) => updateCalc(it.key, patch)} result={derived.install} cfg={calcConfig.install} />
+              <InstallPanel
+                input={it.calc.input}
+                onChange={(patch) => updateCalc(it.key, patch)}
+                result={derived.install}
+                cfg={calcConfig.install}
+                price={r}
+                settings={settings}
+                marginPercent={views[idx].it.marginPercent}
+                passMarginPercent={views[idx].it.passThroughMarginPercent ?? calcConfig.install.passThroughMarginPercent}
+              />
             )}
 
             <button type="button" className="mt-4 text-sm text-indigo-700 hover:underline" onClick={() => updateItem(it.key, { open: !it.open })}>
