@@ -54,3 +54,7 @@ export function FormError({ message }: { message?: string | null }) {
   if (!message) return null;
   return <p className="rounded-md bg-rose-50 px-3 py-2 text-sm text-rose-700">{message}</p>;
 }
+
+export function Badge({ label, color }: { label: string; color?: string }) {
+  return <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${color ?? "bg-slate-100 text-slate-700"}`}>{label}</span>;
+}

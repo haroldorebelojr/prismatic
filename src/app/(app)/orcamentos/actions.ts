@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
+import { createProductionOrderFromQuote } from "@/lib/operations-server";
 import { priceItem, quoteTotals } from "@/lib/pricing";
 import { toPricingSettings } from "@/lib/settings";
 import { getCalcConfigs } from "@/lib/calc-config-server";
@@ -203,10 +204,15 @@ export async function setQuoteStatus(f: FormData) {
   const id = Number(f.get("id"));
   const status = String(f.get("status")) as (typeof STATUSES)[number];
   if (!STATUSES.includes(status)) return;
-  await db
-    .update(schema.quotes)
-    .set({ status, approvedAt: status === "APROVADO" ? new Date() : null, updatedAt: new Date() })
-    .where(eq(schema.quotes.id, id));
+  await db.transaction(async (tx) => {
+    await tx
+      .update(schema.quotes)
+      .set({ status, approvedAt: status === "APROVADO" ? new Date() : null, updatedAt: new Date() })
+      .where(eq(schema.quotes.id, id));
+    // aprovado vira ordem de produção (uma só por orçamento)
+    if (status === "APROVADO") await createProductionOrderFromQuote(tx, id);
+  });
+  revalidatePath("/producao");
   revalidatePath(`/orcamentos/${id}`);
   revalidatePath("/orcamentos");
 }

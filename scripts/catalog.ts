@@ -256,3 +256,18 @@ export const PRODUCTS: P[] = [
     labor: [10, 30, 0],
   },
 ];
+
+/** Em que partes da letra caixa cada insumo do catálogo inicial entra (igual à migração 0005). */
+export function letterPartsFor(sku: string): string[] {
+  if (sku.startsWith("PETG-")) return ["FRENTE", "FUNDO", "LATERAL"];
+  if (sku.startsWith("ACR-")) return ["FRENTE", "FUNDO"];
+  if (sku.startsWith("ACM-") || sku.startsWith("PVC-") || ["GALV-05", "INOX-ESC-06"].includes(sku)) return ["FRENTE", "FUNDO"];
+  if (sku.startsWith("MDF-") || ["PS-2", "PC-ALV-6"].includes(sku)) return ["FUNDO"];
+  if (["FITA-AL-LAT", "FITA-AL-PT", "FITA-INOX-LAT"].includes(sku)) return ["LATERAL"];
+  if (["MOD-LED-3", "FITA-2835-60", "FITA-COB-12", "FITA-5050-RGB"].includes(sku)) return ["LED"];
+  if (sku.startsWith("FONTE-")) return ["FONTE"];
+  if (["CABO-2X05", "PLUG-INT"].includes(sku)) return ["CABO"];
+  if (["COLA-PU", "COLA-ACR", "COLA-INST", "SILICONE", "VHB-19"].includes(sku)) return ["COLA"];
+  if (["TINTA-PU", "PRIMER", "SPRAY"].includes(sku)) return ["TINTA"];
+  return [];
+}

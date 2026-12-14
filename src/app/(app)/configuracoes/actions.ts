@@ -34,6 +34,7 @@ export async function saveSettings(_prev: { ok?: boolean; error?: string } | und
       commissionPercent: String(commission),
       quoteValidityDays: Math.round(n("quoteValidityDays") ?? 15),
       quoteTerms: t("quoteTerms"),
+      costUpdateMode: ["MEDIO", "ULTIMO", "NAO"].includes(String(f.get("costUpdateMode"))) ? String(f.get("costUpdateMode")) : "MEDIO",
       updatedAt: new Date(),
     })
     .where(eq(schema.settings.id, 1));

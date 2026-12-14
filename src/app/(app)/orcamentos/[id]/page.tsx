@@ -5,6 +5,9 @@ import { db, schema } from "@/db";
 import { PageHeader, StatusBadge } from "@/components/ui";
 import { dateBR, money, number, PRODUCT_TYPE_LABEL, QUOTE_STATUS_LABEL, UNIT_LABEL } from "@/lib/format";
 import { deleteQuote, duplicateQuote, setQuoteStatus } from "../actions";
+import { createFromQuote } from "../../producao/actions";
+import { Badge } from "@/components/ui";
+import { PRODUCTION_STATUS_COLOR, PRODUCTION_STATUS_LABEL } from "@/lib/format";
 
 export default async function QuotePage({ params }: PageProps<"/orcamentos/[id]">) {
   const { id } = await params;
@@ -17,6 +20,7 @@ export default async function QuotePage({ params }: PageProps<"/orcamentos/[id]"
   const { q, c } = row;
   const items = await db.select().from(schema.quoteItems).where(eq(schema.quoteItems.quoteId, q.id)).orderBy(asc(schema.quoteItems.position));
   const profit = Number(q.total) - Number(q.totalCost);
+  const [op] = await db.select().from(schema.productionOrders).where(eq(schema.productionOrders.quoteId, q.id));
 
   return (
     <>
@@ -30,6 +34,20 @@ export default async function QuotePage({ params }: PageProps<"/orcamentos/[id]"
           </>
         }
       />
+
+      {op ? (
+        <div className="card mb-6 flex flex-wrap items-center gap-3 p-4 text-sm">
+          <span className="text-slate-500">Produção:</span>
+          <Link href={`/producao/${op.id}`} className="font-medium text-indigo-700 hover:underline">Ordem de produção {op.number}</Link>
+          <Badge label={PRODUCTION_STATUS_LABEL[op.status]} color={PRODUCTION_STATUS_COLOR[op.status]} />
+        </div>
+      ) : q.status === "APROVADO" ? (
+        <form action={createFromQuote} className="card mb-6 flex items-center gap-3 p-4 text-sm">
+          <input type="hidden" name="quoteId" value={q.id} />
+          <span className="text-slate-500">Aprovado, sem ordem de produção.</span>
+          <button className="btn-primary">Gerar ordem de produção</button>
+        </form>
+      ) : null}
 
       <div className="mb-6 grid gap-4 md:grid-cols-4">
         <div className="card p-4"><div className="text-xs text-slate-500">Cliente</div><Link href={`/clientes/${c.id}`} className="font-medium text-indigo-700 hover:underline">{c.name}</Link></div>

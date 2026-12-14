@@ -2,7 +2,8 @@ import Link from "next/link";
 import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { LinkButton, PageHeader, StatusBadge } from "@/components/ui";
-import { dateBR, money, number, UNIT_LABEL } from "@/lib/format";
+import { dateBR, money, number, todayISO, UNIT_LABEL } from "@/lib/format";
+import { inArray, notInArray } from "drizzle-orm";
 
 export const metadata = { title: "Painel" };
 
@@ -13,13 +14,26 @@ export default async function Dashboard() {
   monthStart.setDate(1);
   monthStart.setHours(0, 0, 0, 0);
 
+  const po = schema.productionOrders;
+  const pu = schema.purchaseOrders;
+  const today = todayISO();
+  const [production, purchases] = await Promise.all([
+    db
+      .select({ count: sql<number>`count(*)::int`, late: sql<number>`count(*) filter (where ${po.dueDate} < ${today})::int`, ready: sql<number>`count(*) filter (where ${po.status} = 'PRONTO')::int` })
+      .from(po)
+      .where(notInArray(po.status, ["ENTREGUE", "CANCELADO"])),
+    db
+      .select({ count: sql<number>`count(*)::int`, total: sql<string>`coalesce(sum(${pu.total}),0)`, late: sql<number>`count(*) filter (where ${pu.expectedDate} < ${today})::int` })
+      .from(pu)
+      .where(inArray(pu.status, ["ENVIADO", "PARCIAL"])),
+  ]);
   const [byStatus, approvedMonth, recent, lowStock] = await Promise.all([
     db.select({ status: q.status, count: sql<number>`count(*)::int`, total: sql<string>`coalesce(sum(${q.total}),0)` }).from(q).groupBy(q.status),
     db.select({ count: sql<number>`count(*)::int`, total: sql<string>`coalesce(sum(${q.total}),0)`, cost: sql<string>`coalesce(sum(${q.totalCost}),0)` })
       .from(q).where(and(eq(q.status, "APROVADO"), gte(q.approvedAt, monthStart))),
     db.select({ id: q.id, number: q.number, title: q.title, status: q.status, total: q.total, createdAt: q.createdAt, customer: schema.customers.name })
       .from(q).innerJoin(schema.customers, eq(schema.customers.id, q.customerId)).orderBy(desc(q.number)).limit(8),
-    db.select().from(m).where(and(eq(m.active, true), lt(m.stockQty, m.minStockQty))).orderBy(m.name).limit(10),
+    db.select().from(m).where(and(eq(m.active, true), lt(m.stockQty, m.minStockQty))).orderBy(m.name).limit(50),
   ]);
   const stat = (s: string) => byStatus.find((b) => b.status === s);
   const open = stat("ENVIADO");
@@ -34,6 +48,13 @@ export default async function Dashboard() {
     { label: "Taxa de aprovação", value: `${conversion}%`, sub: "dos orçamentos enviados" },
   ];
 
+  const ops = [
+    { label: "Em produção", value: String(production[0].count), sub: `${production[0].ready} pronta(s) para entregar`, href: "/producao" },
+    { label: "Ordens atrasadas", value: String(production[0].late), sub: "prazo de entrega vencido", href: "/producao", alert: production[0].late > 0 },
+    { label: "Compras a receber", value: money(purchases[0].total), sub: `${purchases[0].count} pedido(s)${purchases[0].late ? ` · ${purchases[0].late} atrasado(s)` : ""}`, href: "/compras?status=ENVIADO" },
+    { label: "Estoque abaixo do mínimo", value: String(lowStock.length), sub: "veja a sugestão de compra", href: "/compras/sugestao", alert: lowStock.length > 0 },
+  ];
+
   return (
     <>
       <PageHeader title="Painel" actions={<LinkButton href="/orcamentos/novo">Novo orçamento</LinkButton>} />
@@ -44,6 +65,15 @@ export default async function Dashboard() {
             <div className="mt-1 text-2xl font-semibold">{c.value}</div>
             <div className="mt-1 text-xs text-slate-500">{c.sub}</div>
           </div>
+        ))}
+      </div>
+      <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {ops.map((c) => (
+          <Link key={c.label} href={c.href} className={`card p-5 hover:ring-2 hover:ring-indigo-200 ${c.alert ? "border-rose-200 bg-rose-50" : ""}`}>
+            <div className="text-xs font-medium uppercase tracking-wide text-slate-500">{c.label}</div>
+            <div className={`mt-1 text-2xl font-semibold ${c.alert ? "text-rose-700" : ""}`}>{c.value}</div>
+            <div className="mt-1 text-xs text-slate-500">{c.sub}</div>
+          </Link>
         ))}
       </div>
       <div className="grid gap-6 lg:grid-cols-3">
@@ -64,11 +94,11 @@ export default async function Dashboard() {
           </table>
         </div>
         <div className="card">
-          <div className="flex items-center justify-between p-4"><h2 className="font-semibold">Estoque abaixo do mínimo</h2><Link href="/insumos" className="text-sm text-indigo-700 hover:underline">Insumos</Link></div>
+          <div className="flex items-center justify-between p-4"><h2 className="font-semibold">Estoque abaixo do mínimo</h2><Link href="/estoque" className="text-sm text-indigo-700 hover:underline">Estoque</Link></div>
           <ul className="divide-y divide-slate-100 text-sm">
-            {lowStock.map((i) => (
+            {lowStock.slice(0, 10).map((i) => (
               <li key={i.id} className="flex justify-between px-4 py-2">
-                <Link href={`/insumos/${i.id}`} className="hover:underline">{i.name}</Link>
+                <Link href={`/estoque/${i.id}`} className="hover:underline">{i.name}</Link>
                 <span className="whitespace-nowrap text-rose-700">{number(i.stockQty)} / {number(i.minStockQty)} {UNIT_LABEL[i.unit]}</span>
               </li>
             ))}

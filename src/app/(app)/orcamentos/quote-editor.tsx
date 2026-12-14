@@ -55,7 +55,7 @@ type Props = {
   initial: EditorQuote;
   customers: { id: number; name: string }[];
   products: (ProductRow & { description: string | null })[];
-  materials: (MaterialRow & { category: string })[];
+  materials: (MaterialRow & { category: string; letterParts: string[] })[];
   settings: PricingSettings & { marginPercent: number };
   calcConfig: { letter: LetterConfig; install: InstallConfig };
 };
@@ -309,7 +309,7 @@ export function QuoteEditor({ initial, customers, products, materials, settings,
                 onChange={(patch) => updateCalc(it.key, patch)}
                 result={derived.letter}
                 cfg={calcConfig.letter}
-                materials={materials.map((m) => ({ ...matInfo.get(m.id)!, category: m.category }))}
+                materials={materials.map((m) => ({ ...matInfo.get(m.id)!, category: m.category, letterParts: m.letterParts }))}
                 price={r}
                 settings={settings}
                 marginPercent={views[idx].it.marginPercent}

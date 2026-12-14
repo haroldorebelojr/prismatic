@@ -37,6 +37,17 @@ export function SettingsForm({ s }: { s: S }) {
         <Field label="Validade (dias)" className="md:col-span-2"><input name="quoteValidityDays" inputMode="numeric" defaultValue={v("quoteValidityDays")} className="input" /></Field>
         <Field label="Condições comerciais (rodapé do orçamento)" className="md:col-span-6"><textarea name="quoteTerms" rows={4} defaultValue={v("quoteTerms")} className="input" /></Field>
       </div>
+      <div className="card grid gap-4 p-6 md:grid-cols-6">
+        <h2 className="font-semibold md:col-span-6">Estoque e compras</h2>
+        <Field label="Ao receber uma compra, o custo do insumo..." className="md:col-span-3">
+          <select name="costUpdateMode" defaultValue={v("costUpdateMode") || "MEDIO"} className="input">
+            <option value="MEDIO">vira a média ponderada (estoque antigo + compra)</option>
+            <option value="ULTIMO">vira o preço da última compra</option>
+            <option value="NAO">não muda (atualizo à mão)</option>
+          </select>
+        </Field>
+        <p className="text-sm text-slate-500 md:col-span-3">Esse custo é o que os orçamentos novos usam. A média suaviza variações; o último preço acompanha o mercado mais rápido.</p>
+      </div>
       <div className="flex items-center gap-3">
         <button className="btn-primary" disabled={pending}>{pending ? "Salvando..." : "Salvar configurações"}</button>
         {state?.ok && <span className="text-sm text-emerald-700">Configurações salvas.</span>}

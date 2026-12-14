@@ -45,7 +45,7 @@ Quando estiver tudo certo, com o sistema rodando, abra outro terminal na pasta e
 docker compose exec app npx tsx scripts/reset.ts
 ```
 
-Digite `APAGAR` para confirmar. Isso apaga clientes e orçamentos de teste e zera o estoque, **mantendo** usuários, configurações, insumos e produtos. Para apagar também insumos e produtos, acrescente `--tudo` no fim do comando. A simulação não volta a ser criada depois disso.
+Digite `APAGAR` para confirmar. Isso apaga clientes, orçamentos, fornecedores, pedidos de compra e ordens de produção de teste, zera o estoque e o histórico de movimentos, **mantendo** usuários, configurações, insumos e produtos. Para apagar também insumos e produtos, acrescente `--tudo` no fim do comando. A simulação não volta a ser criada depois disso.
 
 ### Trocar a senha do administrador
 
@@ -71,6 +71,14 @@ Para cada item do orçamento:
 No orçamento dá para abrir a composição de cada item e ajustar insumos, tempos e margem à mão. Ao salvar, o servidor recalcula tudo com os custos atuais.
 
 ---
+
+## Produção, estoque e compras (etapa 2)
+
+- **Produção:** ao aprovar um orçamento, o sistema cria a ordem de produção (OP) com os itens, as medidas e os insumos. No quadro, a OP passa por Aguardando → Em produção → Acabamento → Pronto → Instalação (só se tiver instalação) → Entregue. Ao entrar em produção, os insumos saem do estoque. Cancelar devolve. A “Ficha para a oficina” imprime o que fazer e o que separar.
+- **Estoque:** todo saldo muda por um movimento com histórico (compra, produção, estorno, entrada/saída avulsa, ajuste pela contagem). “Reservado” é o que as OPs ainda não baixaram; “A caminho” é o que foi pedido e não chegou.
+- **Compras:** pedido ao fornecedor → marcar como enviado → receber (total ou em parte). Ao receber, o insumo entra no estoque e o custo é atualizado (média ponderada, último preço ou não muda, em Configurações → Geral).
+- **Sugestão de compra:** calcula o que falta para as OPs abertas e para voltar ao mínimo, já descontando o que está a caminho, e cria rascunhos de pedido, um por fornecedor.
+- **Letra caixa:** no cadastro de cada insumo, marque em que parte da letra ele entra (frente, fundo, lateral, LED, fonte, cabo, cola, tinta). A calculadora só mostra em cada campo os insumos marcados para ele.
 
 ## Para desenvolvedores
 

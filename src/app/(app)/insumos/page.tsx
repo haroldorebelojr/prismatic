@@ -4,6 +4,7 @@ import { db, schema } from "@/db";
 import { Empty, LinkButton, PageHeader } from "@/components/ui";
 import { money, number, UNIT_LABEL } from "@/lib/format";
 import { listCategories } from "./queries";
+import { LETTER_PART_LABEL, type LetterPart } from "@/lib/calc-config";
 
 export const metadata = { title: "Insumos" };
 
@@ -41,7 +42,7 @@ export default async function MaterialsPage({ searchParams }: PageProps<"/insumo
         ) : (
           <table className="table">
             <thead>
-              <tr><th>Insumo</th><th>Categoria</th><th>Código</th><th className="text-right">Custo</th><th className="text-right">Estoque</th><th className="text-right">Mínimo</th></tr>
+              <tr><th>Insumo</th><th>Categoria</th><th>Código</th><th className="text-right">Custo</th><th className="text-right">Estoque</th><th className="text-right">Mínimo</th><th>Letra caixa</th></tr>
             </thead>
             <tbody>
               {rows.map((r) => {
@@ -54,6 +55,7 @@ export default async function MaterialsPage({ searchParams }: PageProps<"/insumo
                     <td className="whitespace-nowrap text-right">{money(r.unitCost)} / {UNIT_LABEL[r.unit]}</td>
                     <td className={`text-right ${low ? "font-semibold text-rose-700" : ""}`}>{number(r.stockQty)} {UNIT_LABEL[r.unit]}</td>
                     <td className="text-right text-slate-500">{number(r.minStockQty)}</td>
+                    <td className="text-xs text-slate-500">{r.letterParts.map((p) => LETTER_PART_LABEL[p as LetterPart] ?? p).join(", ")}</td>
                   </tr>
                 );
               })}

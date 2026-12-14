@@ -46,8 +46,19 @@ export type PrintConfig = {
   assemblyMinutesPerM: number;
 };
 
-/** Categorias de insumo que aparecem em cada campo da calculadora (o resto fica fora da lista). */
-export type CategoryFilters = { face: string[]; side: string[] };
+/** Parte da letra caixa em que um insumo pode entrar (marcado no cadastro do insumo). */
+export type LetterPart = "FRENTE" | "FUNDO" | "LATERAL" | "LED" | "FONTE" | "CABO" | "COLA" | "TINTA";
+export const LETTER_PART_LABEL: Record<LetterPart, string> = {
+  FRENTE: "Frente",
+  FUNDO: "Fundo",
+  LATERAL: "Lateral",
+  LED: "LED",
+  FONTE: "Fonte",
+  CABO: "Cabo",
+  COLA: "Cola",
+  TINTA: "Tinta",
+};
+export const LETTER_PARTS = Object.keys(LETTER_PART_LABEL) as LetterPart[];
 
 export type LetterConfig = {
   fonts: LetterFont[];
@@ -80,7 +91,6 @@ export type LetterConfig = {
   };
   powerSupplies: PowerSupply[];
   print: PrintConfig;
-  categories: CategoryFilters;
 };
 
 export type Equipment = { name: string; dailyRate: number; freight: number };
@@ -142,10 +152,6 @@ export const DEFAULT_LETTER_CONFIG: LetterConfig = {
   materials: { front: null, back: null, side: null, led: null, cable: null, glue: null, paint: null, petg: null },
   powerSupplies: [],
   print: { density: 1.27, wallMm: 2, gramsPerHour: 30, printerHourCost: 4, wastePercent: 10, assemblyMinutesPerM: 6 },
-  categories: {
-    face: ["Acrílico", "Chapas", "Impressão 3D"],
-    side: ["Letra caixa", "Impressão 3D"],
-  },
 };
 
 export const DEFAULT_INSTALL_CONFIG: InstallConfig = {
@@ -197,7 +203,6 @@ export function mergeLetterConfig(saved: Partial<LetterConfig> | null | undefine
     fonts: s.fonts?.length ? s.fonts : DEFAULT_LETTER_CONFIG.fonts,
     powerSupplies: s.powerSupplies ?? DEFAULT_LETTER_CONFIG.powerSupplies,
     print: { ...DEFAULT_LETTER_CONFIG.print, ...(s.print ?? {}) },
-    categories: { ...DEFAULT_LETTER_CONFIG.categories, ...(s.categories ?? {}) },
   };
 }
 
@@ -215,19 +220,11 @@ export function mergeInstallConfig(saved: Partial<InstallConfig> | null | undefi
   };
 }
 
-/** Categorias fixas dos insumos auxiliares da letra caixa (nas Configurações). */
-export const AUX_CATEGORIES = {
-  led: ["LED"],
-  cable: ["Elétrica"],
-  glue: ["Colas e químicos"],
-  paint: ["Tintas"],
-  supply: ["Fontes"],
-  petg: ["Impressão 3D"],
-} as const;
-
-/** Filtra por categoria, mantendo o já escolhido; se a categoria não existir, mostra tudo. */
-export function filterByCategory<T extends { id: number; category: string }>(list: T[], categories: readonly string[], keepId?: number | null): T[] {
-  const set = new Set(categories.map((c) => c.trim().toLowerCase()));
-  const hit = list.filter((m) => set.has(m.category.trim().toLowerCase()) || m.id === keepId);
+/**
+ * Insumos marcados para aquela parte da letra (mais o já escolhido).
+ * Se nenhum insumo estiver marcado para a parte, mostra todos, para não travar o orçamento.
+ */
+export function filterByPart<T extends { id: number; letterParts?: string[] | null }>(list: T[], part: LetterPart, keepId?: number | null): T[] {
+  const hit = list.filter((m) => m.letterParts?.includes(part) || m.id === keepId);
   return hit.some((m) => m.id !== keepId) ? hit : list;
 }

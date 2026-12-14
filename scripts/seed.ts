@@ -9,8 +9,9 @@ import { db, schema } from "../src/db";
 import { priceItem, quoteTotals } from "../src/lib/pricing";
 import { itemFromProduct, type ProductRow } from "../src/lib/quote-build";
 import { toPricingSettings } from "../src/lib/settings";
-import { CATALOG_V2, MATERIALS, PRODUCTS } from "./catalog";
+import { CATALOG_V2, letterPartsFor, MATERIALS, PRODUCTS } from "./catalog";
 import { getCalcConfigs } from "../src/lib/calc-config-server";
+import { createProductionOrderFromQuote, issueMaterials, moveStock, nextNumber, purchaseTotal, receivePurchase } from "../src/lib/operations-server";
 import { defaultInstallInput, defaultLetterInput, deriveCalcItem, type CalcContext, type ItemCalc } from "../src/lib/item-calc";
 
 const { users, settings, materials, products, customers, quotes, quoteItems } = schema;
@@ -47,7 +48,7 @@ async function upgradeCatalog() {
   const missing = CATALOG_V2.filter((m) => !have.has(m.sku));
   if (missing.length)
     await db.insert(materials).values(
-      missing.map((m) => ({ sku: m.sku, name: m.name, category: m.category, unit: m.unit, unitCost: String(m.unitCost), stockQty: String(m.stock ?? 0), minStockQty: String(m.min ?? 0) })),
+      missing.map((m) => ({ sku: m.sku, letterParts: letterPartsFor(m.sku), name: m.name, category: m.category, unit: m.unit, unitCost: String(m.unitCost), stockQty: String(m.stock ?? 0), minStockQty: String(m.min ?? 0) })),
     );
   await db.update(materials).set({ category: "Letra caixa" }).where(and(eq(materials.sku, "FITA-AL-LAT"), eq(materials.category, "Ferragens")));
   await db.update(settings).set({ catalogVersion: CATALOG_VERSION });
@@ -66,6 +67,7 @@ export async function ensureCatalog() {
     .values(
       MATERIALS.map((m) => ({
         sku: m.sku,
+        letterParts: letterPartsFor(m.sku),
         name: m.name,
         category: m.category,
         unit: m.unit,
@@ -95,6 +97,9 @@ export async function ensureCatalog() {
       laborMinutesPerM: String(p.labor[2]),
     })),
   );
+  await db.execute(sql`
+    insert into stock_movements (material_id, kind, quantity, unit_cost, balance_after, note)
+    select id, 'SALDO_INICIAL', stock_qty, unit_cost, stock_qty, 'Catálogo inicial' from materials where stock_qty <> 0`);
   console.log(`✓ Catálogo: ${MATERIALS.length} insumos e ${PRODUCTS.length} modelos de produto`);
   await db.update(settings).set({ catalogVersion: CATALOG_VERSION });
 }
@@ -237,7 +242,7 @@ export async function seedDemo() {
         linearM: String(input.linearM),
         machineMinutes: String(input.machineMinutes),
         laborMinutes: String(input.laborMinutes),
-        extraCost: "0",
+        extraCost: String(input.extraCost),
         marginPercent: String(input.marginPercent),
         materials: result.materials.map((m) => ({
           materialId: m.materialId, name: m.name, unit: m.unit, basis: m.basis, factor: m.factor,
@@ -252,10 +257,89 @@ export async function seedDemo() {
   console.log(`✓ Simulação: ${DEMO_CUSTOMERS.length} clientes e ${DEMO_QUOTES.length} orçamentos`);
 }
 
+const DEMO_SUPPLIERS = [
+  { name: "Acrílicos Paulista", contactName: "Renata", phone: "(11) 3333-1010", city: "São Paulo", supplies: "acrílico em chapa", leadTimeDays: 2, categories: ["Acrílico"] },
+  { name: "Chapas & ACM Center", contactName: "Marcos", phone: "(11) 3333-2020", city: "Guarulhos", supplies: "ACM, PVC, MDF, fitas de lateral, vinil", leadTimeDays: 3, categories: ["Chapas", "Letra caixa", "Vinil e adesivos"] },
+  { name: "LED Brasil Distribuidora", contactName: "Paulo", phone: "(11) 3333-3030", city: "São Paulo", supplies: "LED, neon, fontes, cabos", leadTimeDays: 4, categories: ["LED", "Neon LED", "Fontes", "Elétrica"] },
+  { name: "Casa das Tintas e Colas", contactName: "Sílvia", phone: "(11) 3333-4040", city: "Osasco", supplies: "tintas, colas, ferragens", leadTimeDays: 1, categories: ["Tintas", "Colas e químicos", "Ferragens", "Embalagem"] },
+  { name: "Filamentos 3D Express", contactName: "Diego", phone: "(11) 3333-5050", city: "Campinas", supplies: "filamento PETG, bicos", leadTimeDays: 5, categories: ["Impressão 3D"] },
+];
+
+/** Fornecedores, compras, ordens de produção e movimentos de estoque de exemplo (etapa 2). */
+export async function seedOperations() {
+  const [cfg] = await db.select({ demoCleared: settings.demoCleared }).from(settings);
+  if (cfg?.demoCleared) return;
+  const [{ count }] = await db.select({ count: sql<number>`count(*)::int` }).from(schema.suppliers);
+  if (count > 0) return;
+  const [admin] = await db.select().from(users).limit(1);
+  const uid = admin?.id ?? null;
+  const sups = await db
+    .insert(schema.suppliers)
+    .values(DEMO_SUPPLIERS.map(({ categories: _c, ...s }) => s))
+    .returning({ id: schema.suppliers.id });
+  for (const [i, s] of DEMO_SUPPLIERS.entries())
+    await db.update(materials).set({ supplierId: sups[i].id }).where(inArray(materials.category, s.categories));
+
+  const bySku = new Map((await db.select().from(materials)).map((m) => [m.sku, m]));
+  const days = (n: number) => new Date(Date.now() - n * 86400000);
+
+  // Compras: uma recebida, uma a caminho e um rascunho
+  const plans = [
+    { sup: 0, status: "RECEBIDO", ago: 12, items: [["ACR-BL-3", 6, 205], ["ACR-CR-3", 4, 195]] },
+    { sup: 2, status: "ENVIADO", ago: 2, items: [["MOD-LED-3", 300, 2.4], ["FONTE-12-10", 4, 72]] },
+    { sup: 4, status: "RASCUNHO", ago: 0, items: [["PETG-BR", 3, 105], ["PETG-PT", 2, 105]] },
+  ] as const;
+  for (const p of plans) {
+    await db.transaction(async (tx) => {
+      const number = await nextNumber(tx, "purchase_orders", 100);
+      const [po] = await tx
+        .insert(schema.purchaseOrders)
+        .values({ number, supplierId: sups[p.sup].id, status: p.status === "RECEBIDO" ? "ENVIADO" : p.status, createdById: uid, createdAt: days(p.ago), expectedDate: days(p.ago - DEMO_SUPPLIERS[p.sup].leadTimeDays).toISOString().slice(0, 10), sentAt: p.status === "RASCUNHO" ? null : days(p.ago) })
+        .returning({ id: schema.purchaseOrders.id });
+      const rows = await tx
+        .insert(schema.purchaseOrderItems)
+        .values(p.items.flatMap(([sku, q, c]) => { const m = bySku.get(sku); return m ? [{ purchaseOrderId: po.id, materialId: m.id, quantity: String(q), unitCost: String(c) }] : []; }))
+        .returning();
+      await tx.update(schema.purchaseOrders).set({ total: String(await purchaseTotal(tx, po.id)) }).where(eq(schema.purchaseOrders.id, po.id));
+      if (p.status === "RECEBIDO") await receivePurchase(tx, po.id, rows.map((r) => ({ itemId: r.id, quantity: Number(r.quantity) })), uid);
+    });
+  }
+
+  // Produção: cada orçamento aprovado vira ordem, em etapas diferentes
+  const approved = await db.select({ id: quotes.id }).from(quotes).where(eq(quotes.status, "APROVADO")).orderBy(quotes.number);
+  const stages = ["PRODUCAO", "AGUARDANDO", "ACABAMENTO", "PRONTO", "ENTREGUE"] as const;
+  for (const [i, q] of approved.entries()) {
+    await db.transaction(async (tx) => {
+      const id = await createProductionOrderFromQuote(tx, q.id);
+      const status = stages[i % stages.length];
+      if (status !== "AGUARDANDO") await issueMaterials(tx, id, uid);
+      await tx
+        .update(schema.productionOrders)
+        .set({
+          status,
+          startedAt: status === "AGUARDANDO" ? null : days(3),
+          finishedAt: ["PRONTO", "ENTREGUE"].includes(status) ? days(1) : null,
+          deliveredAt: status === "ENTREGUE" ? days(0) : null,
+          // uma delas atrasada, para ver o alerta
+          dueDate: i === 0 ? days(1).toISOString().slice(0, 10) : undefined,
+          priority: i === 0 ? 1 : 0,
+        })
+        .where(eq(schema.productionOrders.id, id));
+    });
+  }
+
+  const acr = bySku.get("ACR-BL-3");
+  if (acr) await db.transaction((tx) => moveStock(tx, { materialId: acr.id, kind: "SAIDA", quantity: -0.3, note: "Chapa trincou no corte", userId: uid }));
+  console.log(`✓ Simulação da etapa 2: ${DEMO_SUPPLIERS.length} fornecedores, ${plans.length} compras, ${approved.length} ordens de produção`);
+}
+
 async function main() {
   await ensureBase();
   await ensureCatalog();
-  if (!process.argv.includes("--sem-demo")) await seedDemo();
+  if (!process.argv.includes("--sem-demo")) {
+    await seedDemo();
+    await seedOperations();
+  }
   process.exit(0);
 }
 

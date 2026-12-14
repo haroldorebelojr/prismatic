@@ -55,14 +55,13 @@ export const LETTER_CONFIG_HELP = {
   consumption: "Tinta e cola em litros por m², cabo em metros por letra.",
   refPrice:
     "Faixa de preço por cm de altura de cada letra praticada na sua região. Se o preço calculado sair dessa faixa, a calculadora avisa. Deixe 0 para não avisar.",
-  materials: "Insumos que a calculadora escolhe por padrão em todo orçamento novo. O vendedor pode trocar em cada orçamento.",
+  materials:
+    "Insumos que a calculadora escolhe por padrão em todo orçamento novo. Cada lista mostra só os insumos marcados para aquela parte da letra no cadastro do insumo (Insumos > campo “Usado na letra caixa em”).",
   print:
     "Na impressão 3D a lateral (e, se quiser, frente ou fundo) é impressa em PETG. O peso do filamento = área impressa × espessura da parede × densidade, mais a perda. As horas de impressora = peso ÷ velocidade, e entram no custo pela hora de impressora.",
   wallMm: "Espessura da parede da lateral impressa. 2 mm é firme para fachada; 1,2 mm serve para letras internas pequenas. Dobrar a parede dobra o filamento e o tempo.",
   gramsPerHour: "Quantos gramas a impressora deposita por hora, em média, com o bico e a altura de camada que você usa. Bico 0,4 mm ≈ 15 a 25 g/h; bico 0,6 mm ≈ 30 a 45 g/h. Confira no fatiador.",
   printerHourCost: "Energia, desgaste de bico e mesa, manutenção e a parcela da impressora. Não inclui o filamento (ele entra como insumo).",
-  categories:
-    "Cada campo da calculadora só mostra os insumos dessas categorias. Assim cabo, conector ou parafuso não aparecem como frente ou lateral. O nome tem que ser igual ao da categoria do insumo.",
   powerSupplies: "Fontes disponíveis com a potência de cada uma. A calculadora pega a menor que cobre o consumo; se nenhuma cobrir, usa várias da maior.",
 } as const;
 

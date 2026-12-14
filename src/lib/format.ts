@@ -54,3 +54,57 @@ export function parseDecimal(v: FormDataEntryValue | null | undefined): number |
 export function isoDatePlusDays(days: number) {
   return new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
 }
+
+export const PRODUCTION_STATUS_LABEL: Record<string, string> = {
+  AGUARDANDO: "Aguardando",
+  PRODUCAO: "Em produção",
+  ACABAMENTO: "Acabamento",
+  PRONTO: "Pronto",
+  INSTALACAO: "Instalação",
+  ENTREGUE: "Entregue",
+  CANCELADO: "Cancelado",
+};
+export const PRODUCTION_STATUS_COLOR: Record<string, string> = {
+  AGUARDANDO: "bg-slate-100 text-slate-700",
+  PRODUCAO: "bg-blue-100 text-blue-800",
+  ACABAMENTO: "bg-violet-100 text-violet-800",
+  PRONTO: "bg-emerald-100 text-emerald-800",
+  INSTALACAO: "bg-amber-100 text-amber-800",
+  ENTREGUE: "bg-zinc-200 text-zinc-700",
+  CANCELADO: "bg-rose-100 text-rose-700",
+};
+/** Fluxo normal da oficina (cancelado fica fora). */
+export const PRODUCTION_FLOW = ["AGUARDANDO", "PRODUCAO", "ACABAMENTO", "PRONTO", "INSTALACAO", "ENTREGUE"] as const;
+
+export const PURCHASE_STATUS_LABEL: Record<string, string> = {
+  RASCUNHO: "Rascunho",
+  ENVIADO: "Enviado",
+  PARCIAL: "Recebido em parte",
+  RECEBIDO: "Recebido",
+  CANCELADO: "Cancelado",
+};
+export const PURCHASE_STATUS_COLOR: Record<string, string> = {
+  RASCUNHO: "bg-slate-100 text-slate-700",
+  ENVIADO: "bg-blue-100 text-blue-800",
+  PARCIAL: "bg-amber-100 text-amber-800",
+  RECEBIDO: "bg-emerald-100 text-emerald-800",
+  CANCELADO: "bg-zinc-200 text-zinc-600",
+};
+
+export const MOVEMENT_LABEL: Record<string, string> = {
+  COMPRA: "Compra",
+  PRODUCAO: "Produção",
+  ESTORNO: "Estorno",
+  AJUSTE: "Ajuste (contagem)",
+  ENTRADA: "Entrada avulsa",
+  SAIDA: "Saída avulsa",
+  SALDO_INICIAL: "Saldo inicial",
+};
+
+export const STOCK_STATUS_LABEL = { OK: "Ok", BAIXO: "Abaixo do mínimo", FALTA: "Falta para produção" } as const;
+export const STOCK_STATUS_COLOR = { OK: "bg-emerald-50 text-emerald-700", BAIXO: "bg-amber-100 text-amber-800", FALTA: "bg-rose-100 text-rose-800" } as const;
+
+/** Hoje (fuso de São Paulo) como AAAA-MM-DD. */
+export function todayISO() {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+}

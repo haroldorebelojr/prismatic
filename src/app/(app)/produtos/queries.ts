@@ -14,7 +14,7 @@ export async function getPricingSettings() {
 
 export async function listActiveMaterials() {
   return db
-    .select({ id: schema.materials.id, name: schema.materials.name, unit: schema.materials.unit, unitCost: schema.materials.unitCost, category: schema.materials.category })
+    .select({ id: schema.materials.id, name: schema.materials.name, unit: schema.materials.unit, unitCost: schema.materials.unitCost, category: schema.materials.category, letterParts: schema.materials.letterParts })
     .from(schema.materials)
     .where(eq(schema.materials.active, true))
     .orderBy(asc(schema.materials.category), asc(schema.materials.name));

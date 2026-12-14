@@ -1,0 +1,120 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Badge, PageHeader } from "@/components/ui";
+import { dateBR, number, PRODUCT_TYPE_LABEL, PRODUCTION_FLOW, PRODUCTION_STATUS_COLOR, PRODUCTION_STATUS_LABEL, todayISO, UNIT_LABEL } from "@/lib/format";
+import { stockRows } from "@/lib/operations-server";
+import { cancelProduction, issueNow, moveProduction, toggleItemDone, updateProduction } from "../actions";
+import { listOrders } from "../queries";
+
+const hours = (min: number) => `${(Math.round((min / 60) * 10) / 10).toLocaleString("pt-BR")} h`;
+
+export default async function ProductionOrderPage({ params }: PageProps<"/producao/[id]">) {
+  const { id } = await params;
+  const order = (await listOrders([...PRODUCTION_FLOW, "CANCELADO"])).find((x) => x.o.id === Number(id));
+  if (!order) notFound();
+  const { o, customer, quoteNumber, items, requirements, hasInstall } = order;
+  const stock = await stockRows(requirements.map((r) => r.materialId));
+  const idx = PRODUCTION_FLOW.indexOf(o.status as (typeof PRODUCTION_FLOW)[number]);
+  let next: string | undefined = idx >= 0 ? PRODUCTION_FLOW[idx + 1] : undefined;
+  if (next === "INSTALACAO" && !hasInstall) next = "ENTREGUE";
+  let prev: string | undefined = idx > 0 ? PRODUCTION_FLOW[idx - 1] : undefined;
+  if (prev === "INSTALACAO" && !hasInstall) prev = "PRONTO";
+  const late = o.dueDate && o.dueDate < todayISO() && !["ENTREGUE", "CANCELADO"].includes(o.status);
+  const machine = items.reduce((s, i) => s + Number(i.machineMinutes), 0);
+  const labor = items.reduce((s, i) => s + Number(i.laborMinutes), 0);
+  const move = (to: string, label: string, primary = false) => (
+    <form action={moveProduction}>
+      <input type="hidden" name="id" value={o.id} />
+      <input type="hidden" name="to" value={to} />
+      <button className={primary ? "btn-primary" : "btn-secondary"}>{label}</button>
+    </form>
+  );
+
+  return (
+    <>
+      <PageHeader
+        title={`Ordem de produção ${o.number}`}
+        subtitle={<><Badge label={PRODUCTION_STATUS_LABEL[o.status]} color={PRODUCTION_STATUS_COLOR[o.status]} /> <span className="ml-2">{o.title}</span></>}
+        actions={<><Link href="/producao" className="btn-secondary">← Quadro</Link><Link href={`/producao/${o.id}/imprimir`} className="btn-secondary">Ficha para a oficina</Link></>}
+      />
+
+      <div className="mb-6 flex flex-wrap items-center gap-2">
+        {prev && o.status !== "CANCELADO" && move(prev, `← ${PRODUCTION_STATUS_LABEL[prev]}`)}
+        {next && o.status !== "CANCELADO" && move(next, `${PRODUCTION_STATUS_LABEL[next]} →`, true)}
+        {o.status === "CANCELADO" && move("AGUARDANDO", "Reabrir ordem", true)}
+        <span className="flex-1" />
+        {!o.materialsIssued && o.status !== "CANCELADO" && (
+          <form action={issueNow}><input type="hidden" name="id" value={o.id} /><button className="btn-secondary">Dar baixa nos insumos agora</button></form>
+        )}
+        {!["ENTREGUE", "CANCELADO"].includes(o.status) && (
+          <form action={cancelProduction}><input type="hidden" name="id" value={o.id} /><button className="btn-danger">Cancelar ordem</button></form>
+        )}
+      </div>
+
+      <div className="mb-6 grid gap-4 text-sm md:grid-cols-4">
+        <div className="card p-4"><div className="text-xs text-slate-500">Cliente</div><Link href={`/clientes/${o.customerId}`} className="font-medium text-indigo-700 hover:underline">{customer}</Link></div>
+        <div className="card p-4"><div className="text-xs text-slate-500">Orçamento</div>{o.quoteId ? <Link href={`/orcamentos/${o.quoteId}`} className="text-indigo-700 hover:underline">nº {quoteNumber}</Link> : "—"}</div>
+        <div className="card p-4"><div className="text-xs text-slate-500">Prazo de entrega</div><span className={late ? "font-semibold text-rose-700" : ""}>{dateBR(o.dueDate) || "—"}{late ? " · atrasada" : ""}</span></div>
+        <div className="card p-4"><div className="text-xs text-slate-500">Tempo estimado</div>máquina {hours(machine)} · mão de obra {hours(labor)}</div>
+      </div>
+
+      <div className="card mb-6 overflow-x-auto">
+        <h2 className="p-4 font-semibold">Itens</h2>
+        <table className="table">
+          <thead><tr><th className="w-10">Feito</th><th>Item</th><th>Tipo</th><th>Especificação</th><th className="text-right">Qtd</th></tr></thead>
+          <tbody>
+            {items.map((it) => (
+              <tr key={it.id} className={it.done ? "text-slate-400" : ""}>
+                <td>
+                  <form action={toggleItemDone}>
+                    <input type="hidden" name="itemId" value={it.id} />
+                    <button aria-label={it.done ? "Marcar como não feito" : "Marcar como feito"} className={`flex h-5 w-5 items-center justify-center rounded border ${it.done ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-300 bg-white"}`}>{it.done ? "✓" : ""}</button>
+                  </form>
+                </td>
+                <td className={`font-medium ${it.done ? "line-through" : ""}`}>{it.description}</td>
+                <td>{PRODUCT_TYPE_LABEL[it.type]}</td>
+                <td className="text-xs">{it.specs.map((s) => <div key={s.label}><span className="text-slate-500">{s.label}:</span> {s.value}</div>)}</td>
+                <td className="text-right">{number(it.quantity)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="card mb-6 overflow-x-auto">
+        <h2 className="p-4 font-semibold">Insumos {o.materialsIssued ? <Badge label="baixados do estoque" color="bg-emerald-100 text-emerald-800" /> : <Badge label="reservados (baixa ao entrar em produção)" />}</h2>
+        <table className="table">
+          <thead><tr><th>Insumo</th><th className="text-right">Necessário</th><th className="text-right">Em estoque</th><th className="text-right">Disponível</th><th></th></tr></thead>
+          <tbody>
+            {requirements.map((r) => {
+              const s = stock.get(r.materialId);
+              const avail = s ? s.stock - s.reserved : 0;
+              const short = !o.materialsIssued && avail < 0;
+              return (
+                <tr key={r.materialId}>
+                  <td><Link href={`/estoque/${r.materialId}`} className="hover:underline">{r.name}</Link></td>
+                  <td className="text-right">{number(r.quantity)} {UNIT_LABEL[r.unit]}</td>
+                  <td className="text-right">{number(s?.stock ?? 0)}</td>
+                  <td className={`text-right ${short ? "font-semibold text-rose-700" : ""}`}>{o.materialsIssued ? "" : number(avail)}</td>
+                  <td className="text-right">{short && <Link href={`/compras/novo?insumo=${r.materialId}`} className="text-xs text-indigo-700 hover:underline">comprar</Link>}</td>
+                </tr>
+              );
+            })}
+            {requirements.length === 0 && <tr><td colSpan={5} className="text-slate-500">Esta ordem não usa insumos do estoque.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+
+      <form action={updateProduction} className="card grid gap-4 p-6 md:grid-cols-6">
+        <input type="hidden" name="id" value={o.id} />
+        <label className="md:col-span-2"><span className="label">Prazo de entrega</span><input type="date" name="dueDate" defaultValue={o.dueDate ?? ""} className="input" /></label>
+        <label className="flex items-center gap-2 self-end pb-2 text-sm md:col-span-1"><input type="checkbox" name="priority" defaultChecked={o.priority > 0} /> Urgente</label>
+        <label className="md:col-span-6"><span className="label">Observações para a oficina</span><textarea name="notes" rows={3} defaultValue={o.notes ?? ""} className="input" /></label>
+        <div className="md:col-span-6"><button className="btn-primary">Salvar</button></div>
+      </form>
+      <p className="mt-4 text-xs text-slate-500">
+        Criada em {dateBR(o.createdAt)}{o.startedAt ? ` · começou ${dateBR(o.startedAt)}` : ""}{o.finishedAt ? ` · pronta ${dateBR(o.finishedAt)}` : ""}{o.deliveredAt ? ` · entregue ${dateBR(o.deliveredAt)}` : ""}
+      </p>
+    </>
+  );
+}

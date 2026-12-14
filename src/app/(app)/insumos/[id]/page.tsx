@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { PageHeader } from "@/components/ui";
 import { MaterialForm } from "../material-form";
-import { listCategories } from "../queries";
+import { listCategories, listSupplierOptions } from "../queries";
 import { deleteMaterial } from "../actions";
 
 export default async function MaterialPage({ params, searchParams }: PageProps<"/insumos/[id]">) {
@@ -19,7 +19,7 @@ export default async function MaterialPage({ params, searchParams }: PageProps<"
           Este insumo é usado em um modelo de produto. Desative-o em vez de excluir.
         </p>
       )}
-      <MaterialForm material={material} categories={await listCategories()} />
+      <MaterialForm material={material} categories={await listCategories()} suppliers={await listSupplierOptions()} />
       <form action={deleteMaterial} className="mt-8">
         <input type="hidden" name="id" value={material.id} />
         <button className="btn-danger">Excluir insumo</button>

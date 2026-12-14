@@ -50,6 +50,8 @@ export const settings = pgTable("settings", {
   demoCleared: boolean("demo_cleared").notNull().default(false),
   /** versão do catálogo inicial já aplicada (novos insumos entram uma vez só) */
   catalogVersion: integer("catalog_version").notNull().default(1),
+  /** Como o custo do insumo muda ao receber uma compra: MEDIO (média ponderada), ULTIMO (último preço) ou NAO. */
+  costUpdateMode: varchar("cost_update_mode", { length: 10 }).notNull().default("MEDIO"),
   /** Parâmetros da calculadora de letra caixa (ver src/lib/calc-config.ts). */
   letterConfig: jsonb("letter_config").$type<Partial<LetterConfig>>(),
   /** Parâmetros da calculadora de instalação. */
@@ -86,6 +88,10 @@ export const materials = pgTable("materials", {
   minStockQty: qty("min_stock_qty").notNull().default("0"),
   active: boolean("active").notNull().default(true),
   notes: text("notes"),
+  /** Em que partes da letra caixa o insumo pode entrar (frente, fundo, lateral, LED...). */
+  letterParts: jsonb("letter_parts").$type<string[]>().notNull().default([]),
+  /** Fornecedor preferido, usado na sugestão de compra. */
+  supplierId: integer("supplier_id").references(() => suppliers.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -193,3 +199,113 @@ export type QuoteItemMaterialSnapshot = {
   consumption: number;
   cost: number;
 };
+
+/* ------------------------------------------------------------------ Etapa 2 */
+
+export const suppliers = pgTable("suppliers", {
+  id: serial("id").primaryKey(),
+  name: varchar("name", { length: 160 }).notNull(),
+  document: varchar("document", { length: 30 }),
+  contactName: varchar("contact_name", { length: 120 }),
+  phone: varchar("phone", { length: 40 }),
+  email: varchar("email", { length: 160 }),
+  city: varchar("city", { length: 80 }),
+  /** o que costuma vender (texto livre: "acrílico, ACM") */
+  supplies: varchar("supplies", { length: 200 }),
+  leadTimeDays: integer("lead_time_days").notNull().default(3),
+  notes: text("notes"),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const purchaseStatus = pgEnum("purchase_status", ["RASCUNHO", "ENVIADO", "PARCIAL", "RECEBIDO", "CANCELADO"]);
+
+export const purchaseOrders = pgTable("purchase_orders", {
+  id: serial("id").primaryKey(),
+  number: integer("number").notNull().unique(),
+  supplierId: integer("supplier_id").notNull().references(() => suppliers.id),
+  status: purchaseStatus("status").notNull().default("RASCUNHO"),
+  expectedDate: date("expected_date"),
+  freight: money("freight").notNull().default("0"),
+  total: money("total").notNull().default("0"),
+  notes: text("notes"),
+  createdById: integer("created_by_id").references(() => users.id),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+  receivedAt: timestamp("received_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const purchaseOrderItems = pgTable("purchase_order_items", {
+  id: serial("id").primaryKey(),
+  purchaseOrderId: integer("purchase_order_id").notNull().references(() => purchaseOrders.id, { onDelete: "cascade" }),
+  materialId: integer("material_id").notNull().references(() => materials.id),
+  quantity: qty("quantity").notNull(),
+  unitCost: money("unit_cost").notNull(),
+  receivedQty: qty("received_qty").notNull().default("0"),
+});
+
+export const productionStatus = pgEnum("production_status", [
+  "AGUARDANDO",
+  "PRODUCAO",
+  "ACABAMENTO",
+  "PRONTO",
+  "INSTALACAO",
+  "ENTREGUE",
+  "CANCELADO",
+]);
+
+export const productionOrders = pgTable("production_orders", {
+  id: serial("id").primaryKey(),
+  number: integer("number").notNull().unique(),
+  quoteId: integer("quote_id").references(() => quotes.id, { onDelete: "set null" }).unique(),
+  customerId: integer("customer_id").notNull().references(() => customers.id),
+  title: varchar("title", { length: 200 }),
+  status: productionStatus("status").notNull().default("AGUARDANDO"),
+  priority: integer("priority").notNull().default(0),
+  dueDate: date("due_date"),
+  /** true depois de dar baixa dos insumos no estoque */
+  materialsIssued: boolean("materials_issued").notNull().default(false),
+  notes: text("notes"),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+  deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const productionOrderItems = pgTable("production_order_items", {
+  id: serial("id").primaryKey(),
+  productionOrderId: integer("production_order_id").notNull().references(() => productionOrders.id, { onDelete: "cascade" }),
+  position: integer("position").notNull().default(0),
+  type: productType("type").notNull(),
+  description: text("description").notNull(),
+  quantity: qty("quantity").notNull(),
+  /** medidas e dados para a oficina (largura, altura, letras, fabricação...) */
+  specs: jsonb("specs").$type<{ label: string; value: string }[]>().notNull().default([]),
+  machineMinutes: qty("machine_minutes").notNull().default("0"),
+  laborMinutes: qty("labor_minutes").notNull().default("0"),
+  /** insumos necessários para a quantidade toda */
+  requirements: jsonb("requirements").$type<MaterialRequirement[]>().notNull().default([]),
+  done: boolean("done").notNull().default(false),
+});
+
+export type MaterialRequirement = { materialId: number; name: string; unit: string; quantity: number };
+
+export const movementKind = pgEnum("movement_kind", ["COMPRA", "PRODUCAO", "ESTORNO", "AJUSTE", "ENTRADA", "SAIDA", "SALDO_INICIAL"]);
+
+/** Toda mudança de saldo passa por aqui: o histórico explica o saldo atual. */
+export const stockMovements = pgTable("stock_movements", {
+  id: serial("id").primaryKey(),
+  materialId: integer("material_id").notNull().references(() => materials.id, { onDelete: "cascade" }),
+  kind: movementKind("kind").notNull(),
+  /** positivo = entrou, negativo = saiu */
+  quantity: qty("quantity").notNull(),
+  unitCost: money("unit_cost"),
+  balanceAfter: qty("balance_after").notNull(),
+  note: text("note"),
+  purchaseOrderId: integer("purchase_order_id").references(() => purchaseOrders.id, { onDelete: "set null" }),
+  productionOrderId: integer("production_order_id").references(() => productionOrders.id, { onDelete: "set null" }),
+  userId: integer("user_id").references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

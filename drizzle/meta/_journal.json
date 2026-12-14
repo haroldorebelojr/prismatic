@@ -29,6 +29,20 @@
       "when": 1797235658069,
       "tag": "0003_catalogo_v2",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797282420827,
+      "tag": "0004_etapa2_producao_estoque_compras",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797282596856,
+      "tag": "0005_partes_da_letra",
+      "breakpoints": true
     }
   ]
 }

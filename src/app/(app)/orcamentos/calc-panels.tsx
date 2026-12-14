@@ -5,7 +5,7 @@ import { Help } from "@/components/help";
 import { FABRICATION_HELP, INSTALL_HELP, LETTER_HELP } from "@/lib/calc-help";
 import type { ItemResult, PricingSettings } from "@/lib/pricing";
 import { GuideBox, InstallDiagram, InstallSteps, LetterDiagram, LetterSteps } from "./calc-guide";
-import { FABRICATION_LABEL, filterByCategory, type Fabrication, LIGHTING_LABEL, RISK_HINT, RISK_LABEL, SCHEDULE_LABEL, type InstallConfig, type LetterConfig, type Lighting, type Risk, type Schedule } from "@/lib/calc-config";
+import { FABRICATION_LABEL, filterByPart, type Fabrication, type LetterPart, LIGHTING_LABEL, RISK_HINT, RISK_LABEL, SCHEDULE_LABEL, type InstallConfig, type LetterConfig, type Lighting, type Risk, type Schedule } from "@/lib/calc-config";
 import { suggestedRisk, type InstallInput, type InstallResult } from "@/lib/install";
 import type { LetterInput, LetterResult, MaterialInfo } from "@/lib/letter";
 import { money, number, UNIT_LABEL } from "@/lib/format";
@@ -41,7 +41,7 @@ export function LetterPanel({
   onChange: (patch: Partial<LetterInput>) => void;
   result: LetterResult;
   cfg: LetterConfig;
-  materials: (MaterialInfo & { category: string })[];
+  materials: (MaterialInfo & { category: string; letterParts: string[] })[];
   price: ItemResult;
   settings: PricingSettings;
   marginPercent: number;
@@ -50,12 +50,14 @@ export function LetterPanel({
   const fabrication: Fabrication = input.fabrication ?? "LASER";
   const printed = fabrication === "IMPRESSAO_3D";
   /** Só os insumos que fazem sentido em cada parte da letra. */
-  const optionsFor = (part: "face" | "side", value: number | null) => {
-    const units = part === "side" ? (printed ? ["KG"] : ["M2", "M"]) : ["M2", "KG"];
-    const byUnit = materials.filter((m) => units.includes(m.unit) || m.id === value);
-    return filterByCategory(byUnit, part === "side" ? cfg.categories.side : cfg.categories.face, value);
+  const optionsFor = (part: LetterPart, value: number | null) => {
+    const list = filterByPart(materials, part, value);
+    if (part !== "LATERAL") return list;
+    // na lateral: filamento (kg) só na impressão 3D, fita/chapa só no laser
+    const byFab = list.filter((m) => (printed ? m.unit === "KG" : m.unit !== "KG") || m.id === value);
+    return byFab.some((m) => m.id !== value) ? byFab : list;
   };
-  const matSelect = (part: "face" | "side", value: number | null, set: (id: number | null) => void) => (
+  const matSelect = (part: LetterPart, value: number | null, set: (id: number | null) => void) => (
     <select value={value ?? ""} onChange={(e) => set(e.target.value ? Number(e.target.value) : null)} className="input">
       <option value="">Nenhum</option>
       {optionsFor(part, value).map((m) => <option key={m.id} value={m.id}>{m.name} ({money(m.unitCost)}/{UNIT_LABEL[m.unit]})</option>)}
@@ -97,9 +99,9 @@ export function LetterPanel({
             {(Object.keys(LIGHTING_LABEL) as Lighting[]).map((l) => <option key={l} value={l}>{LIGHTING_LABEL[l]}</option>)}
           </select>
         </Field>
-        <Field label="Frente" help={LETTER_HELP.front} className="md:col-span-3">{matSelect("face", input.frontMaterialId, (frontMaterialId) => onChange({ frontMaterialId }))}</Field>
-        <Field label="Fundo" help={LETTER_HELP.back} className="md:col-span-3">{matSelect("face", input.backMaterialId, (backMaterialId) => onChange({ backMaterialId }))}</Field>
-        <Field label="Lateral" help={LETTER_HELP.side} className="md:col-span-3">{matSelect("side", input.sideMaterialId, (sideMaterialId) => onChange({ sideMaterialId }))}</Field>
+        <Field label="Frente" help={LETTER_HELP.front} className="md:col-span-3">{matSelect("FRENTE", input.frontMaterialId, (frontMaterialId) => onChange({ frontMaterialId }))}</Field>
+        <Field label="Fundo" help={LETTER_HELP.back} className="md:col-span-3">{matSelect("FUNDO", input.backMaterialId, (backMaterialId) => onChange({ backMaterialId }))}</Field>
+        <Field label="Lateral" help={LETTER_HELP.side} className="md:col-span-3">{matSelect("LATERAL", input.sideMaterialId, (sideMaterialId) => onChange({ sideMaterialId }))}</Field>
         <label className="flex items-center gap-2 self-end pb-2 text-sm md:col-span-3">
           <input type="checkbox" checked={input.paintSide} onChange={(e) => onChange({ paintSide: e.target.checked })} /> Pintar a lateral
           <Help title="Pintar a lateral">{LETTER_HELP.paintSide}</Help>
