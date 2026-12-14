@@ -60,6 +60,8 @@ export function LetterDiagram({ input, result, cfg }: { input: LetterInput; resu
   const cx = 290, depthPx = Math.min(90, Math.max(18, input.depthCm * 6)), cy0 = 30, cH = 130;
   const wallX = cx + depthPx + 12;
   const front = input.lighting;
+  const printed = input.fabrication === "IMPRESSAO_3D";
+  const sideFill = printed ? "#fb923c" : input.paintSide ? "#475569" : "#a8a29e";
   const leds = Array.from({ length: 4 }, (_, i) => cy0 + 18 + i * ((cH - 36) / 3));
 
   return (
@@ -87,8 +89,9 @@ export function LetterDiagram({ input, result, cfg }: { input: LetterInput; resu
       {/* frente */}
       <rect x={cx} y={cy0} width={6} height={cH} fill={front === "SEM_LUZ" ? "#94a3b8" : "#f8fafc"} stroke="#334155" />
       {/* lateral */}
-      <rect x={cx + 6} y={cy0} width={depthPx} height={4} fill={input.paintSide ? "#475569" : "#a8a29e"} />
-      <rect x={cx + 6} y={cy0 + cH - 4} width={depthPx} height={4} fill={input.paintSide ? "#475569" : "#a8a29e"} />
+      <rect x={cx + 6} y={cy0} width={depthPx} height={printed ? 6 : 4} fill={sideFill} />
+      <rect x={cx + 6} y={cy0 + cH - (printed ? 6 : 4)} width={depthPx} height={printed ? 6 : 4} fill={sideFill} />
+      <text x={cx + 6 + depthPx / 2} y={cy0 - 4} fontSize={9} fill={printed ? "#c2410c" : "#64748b"} textAnchor="middle">{printed ? "lateral PETG 3D" : "lateral"}</text>
       {/* fundo */}
       <rect x={cx + 6 + depthPx - 5} y={cy0} width={5} height={cH} fill="#64748b" />
       {/* LEDs */}
@@ -226,7 +229,7 @@ function priceSteps(price: ItemResult, settings: PricingSettings, marginPercent:
     {
       title: "Preço do trabalho próprio",
       calc: <>custo {money(own)} ÷ (1 − margem {pct(marginPercent)} − impostos {pct(settings.taxPercent)} − comissão {pct(settings.commissionPercent)}) = ÷ {number(ownDiv)}</>,
-      value: money(own / ownDiv),
+      value: money(price.passThroughCost > 0 ? own / ownDiv : price.unitPrice),
     },
   ];
   if (price.passThroughCost > 0)
@@ -264,7 +267,14 @@ export function LetterSteps({ input, result, cfg, price, settings, marginPercent
       value: money(price.materialCost),
     },
     { title: "Perda", calc: <>{pct(settings.wastePercent)} sobre os insumos</>, value: money(price.wasteCost) },
-    { title: "Máquina (corte a laser)", calc: <>{hours(result.machineMinutes)} × {money(settings.machineHourCost)}/h</>, value: money(price.machineCost) },
+    ...(result.printKg > 0
+      ? [{
+          title: "Impressão 3D (horas de impressora)",
+          calc: <>área impressa × parede {number(cfg.print.wallMm)} mm × {number(cfg.print.density)} g/cm³ + perda {pct(cfg.print.wastePercent)} = {number(result.printKg)} kg; ÷ {number(cfg.print.gramsPerHour)} g/h = {hours(result.printMinutes)} × {money(cfg.print.printerHourCost)}/h</>,
+          value: money(result.printCost),
+        }]
+      : []),
+    { title: "Máquina (corte a laser)", calc: <>{result.machineMinutes === 0 ? "nada cortado a laser · " : ""}{hours(result.machineMinutes)} × {money(settings.machineHourCost)}/h</>, value: money(price.machineCost) },
     { title: "Mão de obra (montagem, LED, pintura, teste)", calc: <>{hours(result.laborMinutes)} × {money(settings.laborHourCost)}/h</>, value: money(price.laborCost) },
     { title: "Custo de uma unidade", calc: "insumos + perda + máquina + mão de obra + extras", value: money(price.unitCost), strong: true },
     ...priceSteps(price, settings, marginPercent, 0),

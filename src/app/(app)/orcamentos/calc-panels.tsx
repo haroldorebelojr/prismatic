@@ -2,10 +2,10 @@
 
 import { Field } from "@/components/ui";
 import { Help } from "@/components/help";
-import { INSTALL_HELP, LETTER_HELP } from "@/lib/calc-help";
+import { FABRICATION_HELP, INSTALL_HELP, LETTER_HELP } from "@/lib/calc-help";
 import type { ItemResult, PricingSettings } from "@/lib/pricing";
 import { GuideBox, InstallDiagram, InstallSteps, LetterDiagram, LetterSteps } from "./calc-guide";
-import { LIGHTING_LABEL, RISK_HINT, RISK_LABEL, SCHEDULE_LABEL, type InstallConfig, type LetterConfig, type Lighting, type Risk, type Schedule } from "@/lib/calc-config";
+import { FABRICATION_LABEL, filterByCategory, type Fabrication, LIGHTING_LABEL, RISK_HINT, RISK_LABEL, SCHEDULE_LABEL, type InstallConfig, type LetterConfig, type Lighting, type Risk, type Schedule } from "@/lib/calc-config";
 import { suggestedRisk, type InstallInput, type InstallResult } from "@/lib/install";
 import type { LetterInput, LetterResult, MaterialInfo } from "@/lib/letter";
 import { money, number, UNIT_LABEL } from "@/lib/format";
@@ -47,13 +47,22 @@ export function LetterPanel({
   marginPercent: number;
 }) {
   const unitPrice = price.unitPrice;
-  const sheetOptions = materials.filter((m) => m.unit === "M2" || m.unit === "M");
-  const matSelect = (value: number | null, set: (id: number | null) => void, allowNone = true) => (
+  const fabrication: Fabrication = input.fabrication ?? "LASER";
+  const printed = fabrication === "IMPRESSAO_3D";
+  /** Só os insumos que fazem sentido em cada parte da letra. */
+  const optionsFor = (part: "face" | "side", value: number | null) => {
+    const units = part === "side" ? (printed ? ["KG"] : ["M2", "M"]) : ["M2", "KG"];
+    const byUnit = materials.filter((m) => units.includes(m.unit) || m.id === value);
+    return filterByCategory(byUnit, part === "side" ? cfg.categories.side : cfg.categories.face, value);
+  };
+  const matSelect = (part: "face" | "side", value: number | null, set: (id: number | null) => void) => (
     <select value={value ?? ""} onChange={(e) => set(e.target.value ? Number(e.target.value) : null)} className="input">
-      {allowNone && <option value="">Nenhum</option>}
-      {sheetOptions.map((m) => <option key={m.id} value={m.id}>{m.name} ({money(m.unitCost)}/{UNIT_LABEL[m.unit]})</option>)}
+      <option value="">Nenhum</option>
+      {optionsFor(part, value).map((m) => <option key={m.id} value={m.id}>{m.name} ({money(m.unitCost)}/{UNIT_LABEL[m.unit]})</option>)}
     </select>
   );
+  const setFabrication = (f: Fabrication) =>
+    onChange({ fabrication: f, sideMaterialId: f === "IMPRESSAO_3D" ? cfg.materials.petg : cfg.materials.side });
   const perLetter = result.letters ? unitPrice / result.letters : 0;
   const perCm = result.letters && input.heightCm ? perLetter / input.heightCm : 0;
   const warnings = [...result.warnings];
@@ -73,6 +82,11 @@ export function LetterPanel({
         </Field>
         <Field label="Altura da letra (cm)" help={LETTER_HELP.heightCm} className="md:col-span-2">{numInput(input.heightCm, (heightCm) => onChange({ heightCm }))}</Field>
         <Field label="Profundidade (cm)" help={LETTER_HELP.depthCm} className="md:col-span-3">{numInput(input.depthCm, (depthCm) => onChange({ depthCm }))}</Field>
+        <Field label="Fabricação" help={FABRICATION_HELP} className="md:col-span-4">
+          <select value={fabrication} onChange={(e) => setFabrication(e.target.value as Fabrication)} className="input">
+            {(Object.keys(FABRICATION_LABEL) as Fabrication[]).map((f) => <option key={f} value={f}>{FABRICATION_LABEL[f]}</option>)}
+          </select>
+        </Field>
         <Field label="Fonte" help={LETTER_HELP.fontIndex} className="md:col-span-4">
           <select value={input.fontIndex} onChange={(e) => onChange({ fontIndex: Number(e.target.value) })} className="input">
             {cfg.fonts.map((f, i) => <option key={i} value={i}>{f.name}</option>)}
@@ -83,13 +97,13 @@ export function LetterPanel({
             {(Object.keys(LIGHTING_LABEL) as Lighting[]).map((l) => <option key={l} value={l}>{LIGHTING_LABEL[l]}</option>)}
           </select>
         </Field>
-        <label className="flex items-center gap-2 self-end pb-2 text-sm md:col-span-4">
+        <Field label="Frente" help={LETTER_HELP.front} className="md:col-span-3">{matSelect("face", input.frontMaterialId, (frontMaterialId) => onChange({ frontMaterialId }))}</Field>
+        <Field label="Fundo" help={LETTER_HELP.back} className="md:col-span-3">{matSelect("face", input.backMaterialId, (backMaterialId) => onChange({ backMaterialId }))}</Field>
+        <Field label="Lateral" help={LETTER_HELP.side} className="md:col-span-3">{matSelect("side", input.sideMaterialId, (sideMaterialId) => onChange({ sideMaterialId }))}</Field>
+        <label className="flex items-center gap-2 self-end pb-2 text-sm md:col-span-3">
           <input type="checkbox" checked={input.paintSide} onChange={(e) => onChange({ paintSide: e.target.checked })} /> Pintar a lateral
           <Help title="Pintar a lateral">{LETTER_HELP.paintSide}</Help>
         </label>
-        <Field label="Frente" help={LETTER_HELP.front} className="md:col-span-4">{matSelect(input.frontMaterialId, (frontMaterialId) => onChange({ frontMaterialId }))}</Field>
-        <Field label="Fundo" help={LETTER_HELP.back} className="md:col-span-4">{matSelect(input.backMaterialId, (backMaterialId) => onChange({ backMaterialId }))}</Field>
-        <Field label="Lateral" help={LETTER_HELP.side} className="md:col-span-4">{matSelect(input.sideMaterialId, (sideMaterialId) => onChange({ sideMaterialId }))}</Field>
       </div>
       <div className="grid gap-2 text-sm sm:grid-cols-4 lg:grid-cols-8">
         <Stat label="Letras" value={String(result.letters)} />
@@ -98,6 +112,8 @@ export function LetterPanel({
         <Stat label="Contorno total" value={`${number(result.perimeterM)} m`} />
         <Stat label="Módulos LED" value={String(result.ledModules)} />
         <Stat label="Consumo" value={`${Math.round(result.watts)} W`} />
+        {result.printKg > 0 && <Stat label="Filamento" value={`${number(result.printKg)} kg`} />}
+        {result.printKg > 0 && <Stat label="Impressora" value={`${hours(result.printMinutes)} · ${money(result.printCost)}`} />}
         <Stat label="Por letra" value={money(perLetter)} />
         <Stat label="Por cm de altura" value={money(perCm)} />
       </div>

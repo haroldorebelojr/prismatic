@@ -27,6 +27,7 @@ const Calc = z.discriminatedUnion("kind", [
       backMaterialId: idOrNull,
       sideMaterialId: idOrNull,
       paintSide: z.boolean(),
+      fabrication: z.enum(["LASER", "IMPRESSAO_3D"]).default("LASER"),
     }),
   }),
   z.object({

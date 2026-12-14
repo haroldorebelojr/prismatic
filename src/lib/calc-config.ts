@@ -24,6 +24,31 @@ export const LIGHTING_LABEL: Record<Lighting, string> = {
 
 export type PowerSupply = { materialId: number | null; watts: number };
 
+export type Fabrication = "LASER" | "IMPRESSAO_3D";
+export const FABRICATION_LABEL: Record<Fabrication, string> = {
+  LASER: "Corte a laser (chapa e fita)",
+  IMPRESSAO_3D: "Impressão 3D (PETG)",
+};
+
+/** Impressão 3D da letra: o peso do filamento sai da área impressa × espessura da parede × densidade. */
+export type PrintConfig = {
+  /** g/cm³ (PETG ≈ 1,27) */
+  density: number;
+  /** espessura da parede impressa, em mm */
+  wallMm: number;
+  /** velocidade média da impressora, em gramas por hora */
+  gramsPerHour: number;
+  /** custo da hora de impressora: energia, desgaste, bico, manutenção */
+  printerHourCost: number;
+  /** % de filamento perdido: purga, suporte, peças com falha */
+  wastePercent: number;
+  /** montagem por metro de contorno quando a lateral é impressa (sem dobrar fita) */
+  assemblyMinutesPerM: number;
+};
+
+/** Categorias de insumo que aparecem em cada campo da calculadora (o resto fica fora da lista). */
+export type CategoryFilters = { face: string[]; side: string[] };
+
 export type LetterConfig = {
   fonts: LetterFont[];
   /** aproveitamento da chapa ao recortar letras, 0 a 1 */
@@ -51,8 +76,11 @@ export type LetterConfig = {
     cable: number | null;
     glue: number | null;
     paint: number | null;
+    petg: number | null;
   };
   powerSupplies: PowerSupply[];
+  print: PrintConfig;
+  categories: CategoryFilters;
 };
 
 export type Equipment = { name: string; dailyRate: number; freight: number };
@@ -111,8 +139,13 @@ export const DEFAULT_LETTER_CONFIG: LetterConfig = {
   cableMetersPerLetter: 1,
   refPricePerCmMin: 0,
   refPricePerCmMax: 0,
-  materials: { front: null, back: null, side: null, led: null, cable: null, glue: null, paint: null },
+  materials: { front: null, back: null, side: null, led: null, cable: null, glue: null, paint: null, petg: null },
   powerSupplies: [],
+  print: { density: 1.27, wallMm: 2, gramsPerHour: 30, printerHourCost: 4, wastePercent: 10, assemblyMinutesPerM: 6 },
+  categories: {
+    face: ["Acrílico", "Chapas", "Impressão 3D"],
+    side: ["Letra caixa", "Impressão 3D"],
+  },
 };
 
 export const DEFAULT_INSTALL_CONFIG: InstallConfig = {
@@ -163,6 +196,8 @@ export function mergeLetterConfig(saved: Partial<LetterConfig> | null | undefine
     materials: { ...DEFAULT_LETTER_CONFIG.materials, ...(s.materials ?? {}) },
     fonts: s.fonts?.length ? s.fonts : DEFAULT_LETTER_CONFIG.fonts,
     powerSupplies: s.powerSupplies ?? DEFAULT_LETTER_CONFIG.powerSupplies,
+    print: { ...DEFAULT_LETTER_CONFIG.print, ...(s.print ?? {}) },
+    categories: { ...DEFAULT_LETTER_CONFIG.categories, ...(s.categories ?? {}) },
   };
 }
 
@@ -178,4 +213,21 @@ export function mergeInstallConfig(saved: Partial<InstallConfig> | null | undefi
     surfaces: s.surfaces?.length ? s.surfaces : DEFAULT_INSTALL_CONFIG.surfaces,
     equipment: s.equipment?.length ? s.equipment : DEFAULT_INSTALL_CONFIG.equipment,
   };
+}
+
+/** Categorias fixas dos insumos auxiliares da letra caixa (nas Configurações). */
+export const AUX_CATEGORIES = {
+  led: ["LED"],
+  cable: ["Elétrica"],
+  glue: ["Colas e químicos"],
+  paint: ["Tintas"],
+  supply: ["Fontes"],
+  petg: ["Impressão 3D"],
+} as const;
+
+/** Filtra por categoria, mantendo o já escolhido; se a categoria não existir, mostra tudo. */
+export function filterByCategory<T extends { id: number; category: string }>(list: T[], categories: readonly string[], keepId?: number | null): T[] {
+  const set = new Set(categories.map((c) => c.trim().toLowerCase()));
+  const hit = list.filter((m) => set.has(m.category.trim().toLowerCase()) || m.id === keepId);
+  return hit.some((m) => m.id !== keepId) ? hit : list;
 }

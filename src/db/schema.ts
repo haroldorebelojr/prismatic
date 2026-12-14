@@ -48,6 +48,8 @@ export const settings = pgTable("settings", {
   quoteTerms: text("quote_terms"),
   /** true depois de "zerar dados": impede recriar a simulação. */
   demoCleared: boolean("demo_cleared").notNull().default(false),
+  /** versão do catálogo inicial já aplicada (novos insumos entram uma vez só) */
+  catalogVersion: integer("catalog_version").notNull().default(1),
   /** Parâmetros da calculadora de letra caixa (ver src/lib/calc-config.ts). */
   letterConfig: jsonb("letter_config").$type<Partial<LetterConfig>>(),
   /** Parâmetros da calculadora de instalação. */

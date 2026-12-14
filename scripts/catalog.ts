@@ -13,6 +13,25 @@ const neon = (sku: string, name: string, cost: number): M => ({
   sku, name: `Neon flex ${name}`, category: "Neon LED", unit: "M", unitCost: cost, stock: 50, min: 20,
 });
 
+const petg = (sku: string, cor: string, cost: number): M => ({
+  sku, name: `Filamento PETG ${cor} 1,75 mm`, category: "Impressão 3D", unit: "KG", unitCost: cost, stock: 2, min: 1,
+});
+
+/** Insumos incluídos depois da primeira versão: entram também em bancos que já existem. */
+export const CATALOG_V2: M[] = [
+  petg("PETG-BR", "branco", 110),
+  petg("PETG-PT", "preto", 110),
+  petg("PETG-NAT", "natural translúcido (difusor de luz)", 120),
+  petg("PETG-CR", "cristal transparente", 120),
+  petg("PETG-CZ", "cinza", 110),
+  petg("PETG-VM", "vermelho", 115),
+  petg("PETG-AZ", "azul", 115),
+  petg("PETG-AM", "amarelo", 115),
+  { sku: "FITA-AL-PT", name: "Fita de alumínio pintada preta para lateral", category: "Letra caixa", unit: "M", unitCost: 7.5, stock: 30, min: 10 },
+  { sku: "FITA-INOX-LAT", name: "Fita de aço inox escovado para lateral", category: "Letra caixa", unit: "M", unitCost: 18, stock: 10, min: 5 },
+  { sku: "BICO-06", name: "Bico de impressora 3D 0,6 mm", category: "Impressão 3D", unit: "UN", unitCost: 15, stock: 4, min: 2 },
+];
+
 export const MATERIALS: M[] = [
   // Acrílico (preço por m²)
   acrilico("ACR-CR-2", "cristal 2 mm", 150),
@@ -113,8 +132,11 @@ export const MATERIALS: M[] = [
   { sku: "IMA-NEOD", name: "Ímã de neodímio", category: "Ferragens", unit: "UN", unitCost: 3, stock: 50, min: 20 },
   { sku: "CABO-ACO", name: "Cabo de aço com kit de suspensão", category: "Ferragens", unit: "M", unitCost: 4, stock: 30, min: 10 },
   { sku: "PERFIL-AL", name: "Perfil de alumínio", category: "Ferragens", unit: "M", unitCost: 25, stock: 12, min: 6 },
-  { sku: "FITA-AL-LAT", name: "Fita de alumínio para lateral de letra caixa", category: "Ferragens", unit: "M", unitCost: 6, stock: 50, min: 20 },
+  { sku: "FITA-AL-LAT", name: "Fita de alumínio para lateral de letra caixa", category: "Letra caixa", unit: "M", unitCost: 6, stock: 50, min: 20 },
   { sku: "METALON", name: "Metalon 20x20 (estrutura)", category: "Ferragens", unit: "M", unitCost: 12, stock: 24, min: 12 },
+
+  // Impressão 3D (filamento 1,75 mm, por kg) e laterais de letra caixa
+  ...CATALOG_V2,
 
   // Embalagem
   { sku: "BOLHA", name: "Plástico bolha", category: "Embalagem", unit: "M", unitCost: 2.5, stock: 50, min: 20 },

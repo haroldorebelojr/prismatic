@@ -4,12 +4,12 @@
  *   npm run db:seed -- --sem-demo   → só admin, configurações e catálogo
  */
 import bcrypt from "bcryptjs";
-import { sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "../src/db";
 import { priceItem, quoteTotals } from "../src/lib/pricing";
 import { itemFromProduct, type ProductRow } from "../src/lib/quote-build";
 import { toPricingSettings } from "../src/lib/settings";
-import { MATERIALS, PRODUCTS } from "./catalog";
+import { CATALOG_V2, MATERIALS, PRODUCTS } from "./catalog";
 import { getCalcConfigs } from "../src/lib/calc-config-server";
 import { defaultInstallInput, defaultLetterInput, deriveCalcItem, type CalcContext, type ItemCalc } from "../src/lib/item-calc";
 
@@ -35,10 +35,30 @@ export async function ensureBase() {
   console.log(`✓ Usuário administrador: ${email}`);
 }
 
+const CATALOG_VERSION = 2;
+
+/** Aplica uma vez, em bancos que já existem, os insumos que entraram depois (ex.: filamentos PETG). */
+async function upgradeCatalog() {
+  const [cfg] = await db.select({ v: settings.catalogVersion }).from(settings);
+  if (!cfg || cfg.v >= CATALOG_VERSION) return;
+  const skus = CATALOG_V2.map((m) => m.sku);
+  const existing = await db.select({ sku: materials.sku }).from(materials).where(inArray(materials.sku, skus));
+  const have = new Set(existing.map((m) => m.sku));
+  const missing = CATALOG_V2.filter((m) => !have.has(m.sku));
+  if (missing.length)
+    await db.insert(materials).values(
+      missing.map((m) => ({ sku: m.sku, name: m.name, category: m.category, unit: m.unit, unitCost: String(m.unitCost), stockQty: String(m.stock ?? 0), minStockQty: String(m.min ?? 0) })),
+    );
+  await db.update(materials).set({ category: "Letra caixa" }).where(and(eq(materials.sku, "FITA-AL-LAT"), eq(materials.category, "Ferragens")));
+  await db.update(settings).set({ catalogVersion: CATALOG_VERSION });
+  console.log(`✓ Catálogo atualizado: ${missing.length} insumos novos (filamentos PETG e laterais de letra caixa).`);
+}
+
 export async function ensureCatalog() {
   const [{ count }] = await db.select({ count: sql<number>`count(*)::int` }).from(materials);
   if (count > 0) {
     console.log(`• Insumos já cadastrados (${count}), catálogo mantido.`);
+    await upgradeCatalog();
     return;
   }
   const inserted = await db
@@ -76,6 +96,7 @@ export async function ensureCatalog() {
     })),
   );
   console.log(`✓ Catálogo: ${MATERIALS.length} insumos e ${PRODUCTS.length} modelos de produto`);
+  await db.update(settings).set({ catalogVersion: CATALOG_VERSION });
 }
 
 const DEMO_CUSTOMERS = [

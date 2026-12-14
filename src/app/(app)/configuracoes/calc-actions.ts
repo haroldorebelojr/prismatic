@@ -25,8 +25,10 @@ const LetterConfig = z.object({
   cableMetersPerLetter: n,
   refPricePerCmMin: n,
   refPricePerCmMax: n,
-  materials: z.object({ front: id, back: id, side: id, led: id, cable: id, glue: id, paint: id }),
+  materials: z.object({ front: id, back: id, side: id, led: id, cable: id, glue: id, paint: id, petg: id }),
   powerSupplies: z.array(z.object({ materialId: id, watts: n })),
+  print: z.object({ density: n, wallMm: n, gramsPerHour: n, printerHourCost: n, wastePercent: n, assemblyMinutesPerM: n }),
+  categories: z.object({ face: z.array(z.string().trim().min(1)), side: z.array(z.string().trim().min(1)) }),
 });
 
 const InstallConfig = z.object({

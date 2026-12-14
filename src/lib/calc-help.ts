@@ -13,10 +13,13 @@ export const LETTER_HELP = {
   lighting:
     "Frontal: a luz sai pela frente de acrílico. Backlight: a luz bate na parede atrás e faz um halo. Frontal + lateral: frente e lados acendem (mais LED). Sem luz: letra caixa pintada, sem LED nem fonte.",
   paintSide: "Marque se a lateral leva pintura (PU automotivo, por exemplo). Soma tinta e tempo de pintura por m² de lateral.",
-  front: "Material da face da frente. Para iluminação frontal costuma ser acrílico leitoso; o consumo é a área de frente dividida pelo aproveitamento da chapa.",
+  front: "Material da face da frente. Para iluminação frontal costuma ser acrílico leitoso; o consumo é a área de frente dividida pelo aproveitamento da chapa. Se escolher um filamento (kg), a frente é impressa.",
   back: "Material do fundo, onde ficam os LEDs. Em geral ACM ou PVC expandido. Escolha Nenhum se a letra não tiver fundo.",
-  side: "Material da lateral (a borda da caixa). Pode ser fita de alumínio (cobrada por metro) ou chapa (cobrada por m² do contorno × profundidade).",
+  side: "Material da lateral (a borda da caixa). No laser: fita de alumínio (por metro) ou chapa (por m² do contorno × profundidade). Na impressão 3D: filamento PETG (por kg, pelo peso impresso).",
 } as const;
+
+export const FABRICATION_HELP =
+  "Corte a laser: frente e fundo recortados em chapa e lateral em fita de alumínio ou chapa. Impressão 3D: a lateral é impressa em PETG, sem dobrar fita; o sistema calcula o peso do filamento e as horas de impressora. A frente continua em acrílico (ou escolha PETG para imprimir a frente também).";
 
 export const INSTALL_HELP = {
   distanceKm:
@@ -53,6 +56,13 @@ export const LETTER_CONFIG_HELP = {
   refPrice:
     "Faixa de preço por cm de altura de cada letra praticada na sua região. Se o preço calculado sair dessa faixa, a calculadora avisa. Deixe 0 para não avisar.",
   materials: "Insumos que a calculadora escolhe por padrão em todo orçamento novo. O vendedor pode trocar em cada orçamento.",
+  print:
+    "Na impressão 3D a lateral (e, se quiser, frente ou fundo) é impressa em PETG. O peso do filamento = área impressa × espessura da parede × densidade, mais a perda. As horas de impressora = peso ÷ velocidade, e entram no custo pela hora de impressora.",
+  wallMm: "Espessura da parede da lateral impressa. 2 mm é firme para fachada; 1,2 mm serve para letras internas pequenas. Dobrar a parede dobra o filamento e o tempo.",
+  gramsPerHour: "Quantos gramas a impressora deposita por hora, em média, com o bico e a altura de camada que você usa. Bico 0,4 mm ≈ 15 a 25 g/h; bico 0,6 mm ≈ 30 a 45 g/h. Confira no fatiador.",
+  printerHourCost: "Energia, desgaste de bico e mesa, manutenção e a parcela da impressora. Não inclui o filamento (ele entra como insumo).",
+  categories:
+    "Cada campo da calculadora só mostra os insumos dessas categorias. Assim cabo, conector ou parafuso não aparecem como frente ou lateral. O nome tem que ser igual ao da categoria do insumo.",
   powerSupplies: "Fontes disponíveis com a potência de cada uma. A calculadora pega a menor que cobre o consumo; se nenhuma cobrir, usa várias da maior.",
 } as const;
 

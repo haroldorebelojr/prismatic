@@ -1,5 +1,5 @@
 /** Calculadora de letra caixa: das medidas e escolhas até insumos e tempos. */
-import type { LetterConfig, Lighting, PowerSupply } from "./calc-config";
+import type { Fabrication, LetterConfig, Lighting, PowerSupply } from "./calc-config";
 import type { MaterialLineInput } from "./pricing";
 
 export type LetterInput = {
@@ -14,6 +14,8 @@ export type LetterInput = {
   backMaterialId: number | null;
   sideMaterialId: number | null;
   paintSide: boolean;
+  /** como a caixa é feita; ausente em orçamentos antigos = laser */
+  fabrication?: Fabrication;
 };
 
 export type MaterialInfo = { id: number; name: string; unit: string; unitCost: number };
@@ -29,6 +31,11 @@ export type LetterResult = {
   powerSupplies: { materialId: number; watts: number; count: number } | null;
   machineMinutes: number;
   laborMinutes: number;
+  /** filamento impresso (kg, já com a perda) */
+  printKg: number;
+  printMinutes: number;
+  /** horas de impressora × custo da hora: entra como extra */
+  printCost: number;
   materials: MaterialLineInput[];
   warnings: string[];
 };
@@ -78,8 +85,15 @@ export function computeLetter(input: LetterInput, cfg: LetterConfig, mats: Map<n
     if (!m) return 0;
     if (m.unit === "M2") return areaM2 / yieldF;
     if (m.unit === "M") return lengthM * 1.05;
+    if (m.unit === "KG") return printedKg(areaM2);
     return letters;
   };
+  /** 1 m² × 1 mm = 1.000 cm³; × g/cm³ = kg */
+  const printedKg = (areaM2: number) => areaM2 * pos(cfg.print.wallMm) * pos(cfg.print.density) * (1 + pos(cfg.print.wastePercent) / 100);
+  const isKg = (id: number | null) => (id ? mats.get(id)?.unit === "KG" : false);
+  const printed = input.fabrication === "IMPRESSAO_3D";
+  if (printed && !isKg(input.sideMaterialId)) warnings.push("Impressão 3D: escolha um filamento (PETG, em kg) para a lateral.");
+  if (!printed && isKg(input.sideMaterialId)) warnings.push("Lateral em filamento: mude a fabricação para Impressão 3D.");
 
   add(input.frontMaterialId, sheet(input.frontMaterialId, frontAreaM2, perimeterM), "frente");
   add(input.backMaterialId, sheet(input.backMaterialId, frontAreaM2, perimeterM), "fundo");
@@ -97,10 +111,18 @@ export function computeLetter(input: LetterInput, cfg: LetterConfig, mats: Map<n
   add(cfg.materials.glue, frontAreaM2 * pos(cfg.glueLitersPerM2), "cola");
   if (input.paintSide) add(cfg.materials.paint, sideAreaM2 * pos(cfg.paintLitersPerM2), "tinta");
 
-  const cutParts = (input.frontMaterialId ? 1 : 0) + (input.backMaterialId ? 1 : 0);
+  const cutParts = (input.frontMaterialId && !isKg(input.frontMaterialId) ? 1 : 0) + (input.backMaterialId && !isKg(input.backMaterialId) ? 1 : 0);
   const machineMinutes = r4(perimeterM * pos(cfg.cutMinutesPerM) * cutParts);
+  const printKg = r4(
+    (isKg(input.frontMaterialId) ? printedKg(frontAreaM2) : 0) +
+      (isKg(input.backMaterialId) ? printedKg(frontAreaM2) : 0) +
+      (isKg(input.sideMaterialId) ? printedKg(sideAreaM2) : 0),
+  );
+  const printMinutes = cfg.print.gramsPerHour > 0 ? r4(((printKg * 1000) / cfg.print.gramsPerHour) * 60) : 0;
+  const printCost = Math.round((printMinutes / 60) * pos(cfg.print.printerHourCost) * 100) / 100;
+  const assemblyPerM = isKg(input.sideMaterialId) ? pos(cfg.print.assemblyMinutesPerM) : pos(cfg.assemblyMinutesPerM);
   const laborMinutes = r4(
-    perimeterM * pos(cfg.assemblyMinutesPerM) +
+    perimeterM * assemblyPerM +
       (lit ? letters * pos(cfg.ledMinutesPerLetter) : 0) +
       (input.paintSide ? sideAreaM2 * pos(cfg.paintMinutesPerM2) : 0) +
       (letters > 0 ? pos(cfg.testMinutesPerJob) : 0),
@@ -118,6 +140,9 @@ export function computeLetter(input: LetterInput, cfg: LetterConfig, mats: Map<n
     powerSupplies: ps,
     machineMinutes,
     laborMinutes,
+    printKg,
+    printMinutes,
+    printCost,
     materials: lines,
     warnings,
   };

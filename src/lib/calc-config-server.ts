@@ -11,6 +11,7 @@ const DEFAULT_SKUS: Record<keyof LetterConfig["materials"], string> = {
   cable: "CABO-2X05",
   glue: "COLA-PU",
   paint: "TINTA-PU",
+  petg: "PETG-BR",
 };
 const DEFAULT_SUPPLIES = [
   { sku: "FONTE-12-2", watts: 24 },

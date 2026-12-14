@@ -31,7 +31,7 @@ export function deriveCalcItem(calc: ItemCalc, ctx: CalcContext): DerivedItem {
       materials: r.materials,
       machineMinutes: r.machineMinutes,
       laborMinutes: r.laborMinutes,
-      extraCost: 0,
+      extraCost: r.printCost,
       passThroughCost: 0,
       passThroughMarginPercent: 0,
       letter: r,
@@ -61,6 +61,7 @@ export function defaultLetterInput(cfg: LetterConfig): LetterInput {
     backMaterialId: cfg.materials.back,
     sideMaterialId: cfg.materials.side,
     paintSide: true,
+    fabrication: "LASER",
   };
 }
 

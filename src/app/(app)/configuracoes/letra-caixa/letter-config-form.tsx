@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { cellNum, cellText, Num, RowsEditor } from "@/components/config-fields";
 import { FormError } from "@/components/ui";
-import { LIGHTING_LABEL, type LetterConfig, type Lighting } from "@/lib/calc-config";
+import { AUX_CATEGORIES, filterByCategory, LIGHTING_LABEL, type LetterConfig, type Lighting } from "@/lib/calc-config";
 import { money, UNIT_LABEL } from "@/lib/format";
 import { saveLetterConfig } from "../calc-actions";
 import { Help } from "@/components/help";
@@ -11,15 +11,19 @@ import { LETTER_CONFIG_HELP } from "@/lib/calc-help";
 
 type Mat = { id: number; name: string; unit: string; unitCost: string; category: string };
 
-const MATERIAL_ROLES: { key: keyof LetterConfig["materials"]; label: string; hint: string }[] = [
-  { key: "front", label: "Frente padrão", hint: "Ex.: acrílico leitoso 3 mm" },
-  { key: "back", label: "Fundo padrão", hint: "Ex.: ACM 3 mm" },
-  { key: "side", label: "Lateral padrão", hint: "Fita (m) ou chapa (m²)" },
-  { key: "led", label: "Módulo de LED", hint: "Unidade" },
-  { key: "cable", label: "Cabo", hint: "Metro" },
-  { key: "glue", label: "Cola", hint: "Litro" },
-  { key: "paint", label: "Tinta da lateral", hint: "Litro" },
+type Role = { key: keyof LetterConfig["materials"]; label: string; hint: string; cats: (c: LetterConfig) => readonly string[]; units?: string[] };
+const MATERIAL_ROLES: Role[] = [
+  { key: "front", label: "Frente padrão", hint: "Ex.: acrílico leitoso 3 mm", cats: (c) => c.categories.face, units: ["M2", "KG"] },
+  { key: "back", label: "Fundo padrão", hint: "Ex.: ACM 3 mm", cats: (c) => c.categories.face, units: ["M2", "KG"] },
+  { key: "side", label: "Lateral padrão (laser)", hint: "Fita (m) ou chapa (m²)", cats: (c) => c.categories.side, units: ["M2", "M"] },
+  { key: "petg", label: "Lateral padrão (impressão 3D)", hint: "Filamento em kg", cats: () => AUX_CATEGORIES.petg, units: ["KG"] },
+  { key: "led", label: "Módulo de LED", hint: "Unidade", cats: () => AUX_CATEGORIES.led },
+  { key: "cable", label: "Cabo", hint: "Metro", cats: () => AUX_CATEGORIES.cable },
+  { key: "glue", label: "Cola", hint: "Litro", cats: () => AUX_CATEGORIES.glue },
+  { key: "paint", label: "Tinta da lateral", hint: "Litro", cats: () => AUX_CATEGORIES.paint },
 ];
+
+const splitCats = (t: string) => t.split(",").map((x) => x.trim()).filter(Boolean);
 
 export function LetterConfigForm({ initial, materials }: { initial: LetterConfig; materials: Mat[] }) {
   const [c, setC] = useState(initial);
@@ -27,12 +31,18 @@ export function LetterConfigForm({ initial, materials }: { initial: LetterConfig
   const [pending, start] = useTransition();
   const set = (patch: Partial<LetterConfig>) => setC({ ...c, ...patch });
 
-  const matSelect = (value: number | null, onChange: (id: number | null) => void) => (
-    <select value={value ?? ""} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)} className="input">
-      <option value="">Nenhum</option>
-      {materials.map((m) => <option key={m.id} value={m.id}>{m.name} ({money(m.unitCost)}/{UNIT_LABEL[m.unit]})</option>)}
-    </select>
-  );
+  const allCategories = [...new Set(materials.map((m) => m.category))].sort();
+  const matSelect = (value: number | null, onChange: (id: number | null) => void, cats: readonly string[], units?: string[]) => {
+    const byUnit = units ? materials.filter((m) => units.includes(m.unit) || m.id === value) : materials;
+    const list = filterByCategory(byUnit, cats, value);
+    return (
+      <select value={value ?? ""} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)} className="input">
+        <option value="">Nenhum</option>
+        {list.map((m) => <option key={m.id} value={m.id}>{m.name} ({money(m.unitCost)}/{UNIT_LABEL[m.unit]})</option>)}
+      </select>
+    );
+  };
+  const [catText, setCatText] = useState({ face: c.categories.face.join(", "), side: c.categories.side.join(", ") });
 
   return (
     <div className="space-y-6">
@@ -90,10 +100,33 @@ export function LetterConfigForm({ initial, materials }: { initial: LetterConfig
         {MATERIAL_ROLES.map((r) => (
           <label key={r.key} className="block">
             <span className="label">{r.label}</span>
-            {matSelect(c.materials[r.key], (id) => set({ materials: { ...c.materials, [r.key]: id } }))}
+            {matSelect(c.materials[r.key], (id) => set({ materials: { ...c.materials, [r.key]: id } }), r.cats(c), r.units)}
             <span className="mt-1 block text-xs text-slate-400">{r.hint}</span>
           </label>
         ))}
+      </section>
+
+      <section className="card grid gap-4 p-6 md:grid-cols-4">
+        <h2 className="font-semibold md:col-span-4">Impressão 3D (PETG)<Help title="Impressão 3D (PETG)">{LETTER_CONFIG_HELP.print}</Help></h2>
+        <Num label="Espessura da parede" suffix="mm" value={c.print.wallMm} onChange={(wallMm) => set({ print: { ...c.print, wallMm } })} help={LETTER_CONFIG_HELP.wallMm} />
+        <Num label="Densidade do filamento" suffix="g/cm³" value={c.print.density} onChange={(density) => set({ print: { ...c.print, density } })} hint="PETG ≈ 1,27 · PLA ≈ 1,24" />
+        <Num label="Velocidade da impressora" suffix="g/h" value={c.print.gramsPerHour} onChange={(gramsPerHour) => set({ print: { ...c.print, gramsPerHour } })} help={LETTER_CONFIG_HELP.gramsPerHour} />
+        <Num label="Custo da hora de impressora" suffix="R$/h" value={c.print.printerHourCost} onChange={(printerHourCost) => set({ print: { ...c.print, printerHourCost } })} help={LETTER_CONFIG_HELP.printerHourCost} />
+        <Num label="Perda de filamento" suffix="%" value={c.print.wastePercent} onChange={(wastePercent) => set({ print: { ...c.print, wastePercent } })} hint="Purga, suporte, peça com falha" />
+        <Num label="Montagem com lateral impressa" suffix="min/m" value={c.print.assemblyMinutesPerM} onChange={(assemblyMinutesPerM) => set({ print: { ...c.print, assemblyMinutesPerM } })} hint="Sem dobrar fita: colar frente e fundo" />
+      </section>
+
+      <section className="card grid gap-4 p-6 md:grid-cols-2">
+        <h2 className="font-semibold md:col-span-2">Quais insumos aparecem em cada campo<Help title="Quais insumos aparecem em cada campo">{LETTER_CONFIG_HELP.categories}</Help></h2>
+        <label className="block">
+          <span className="label">Categorias para frente e fundo</span>
+          <input className="input" value={catText.face} onChange={(e) => { setCatText({ ...catText, face: e.target.value }); set({ categories: { ...c.categories, face: splitCats(e.target.value) } }); }} />
+        </label>
+        <label className="block">
+          <span className="label">Categorias para a lateral</span>
+          <input className="input" value={catText.side} onChange={(e) => { setCatText({ ...catText, side: e.target.value }); set({ categories: { ...c.categories, side: splitCats(e.target.value) } }); }} />
+        </label>
+        <p className="text-xs text-slate-500 md:col-span-2">Separe por vírgula. Categorias cadastradas: {allCategories.join(", ")}. LED, fonte, cabo, cola e tinta já mostram só a própria categoria.</p>
       </section>
 
       <section className="card p-6">
@@ -105,7 +138,7 @@ export function LetterConfigForm({ initial, materials }: { initial: LetterConfig
           newRow={() => ({ materialId: null, watts: 60 })}
           addLabel="+ Fonte de alimentação"
           columns={[
-            { label: "Insumo", render: (r, s) => matSelect(r.materialId, (materialId) => s({ materialId })) },
+            { label: "Insumo", render: (r, s) => matSelect(r.materialId, (materialId) => s({ materialId }), AUX_CATEGORIES.supply) },
             { label: "Potência (W)", render: (r, s) => cellNum(r.watts, (watts) => s({ watts })) },
           ]}
         />
