@@ -18,6 +18,7 @@ export const PRODUCT_TYPE_LABEL: Record<string, string> = {
   LETRA_CAIXA: "Letra caixa",
   PLACA: "Placa / fachada",
   ADESIVO: "Adesivo",
+  INSTALACAO: "Instalação",
   OUTRO: "Outro",
 };
 

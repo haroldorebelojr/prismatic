@@ -51,6 +51,8 @@ export default async function QuotePage({ params }: PageProps<"/orcamentos/[id]"
                     <ul className="mt-1 space-y-0.5">
                       {it.materials.map((m, i) => <li key={i}>{m.name}: {number(m.consumption)} {UNIT_LABEL[m.unit]} × {money(m.unitCost)} = {money(m.cost)}</li>)}
                       <li>Máquina: {number(it.machineMinutes)} min · Mão de obra: {number(it.laborMinutes)} min · Margem: {number(it.marginPercent)}%</li>
+                      {Number(it.extraCost) > 0 && <li>Custos extras: {money(it.extraCost)}</li>}
+                      {Number(it.passThroughCost) > 0 && <li>Repasse (equipamento e taxas): {money(it.passThroughCost)} com margem de {number(it.passThroughMarginPercent)}%</li>}
                     </ul>
                   </details>
                 </td>

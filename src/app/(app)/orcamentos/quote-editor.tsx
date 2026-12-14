@@ -6,7 +6,12 @@ import { Field, FormError } from "@/components/ui";
 import { BASIS_LABEL, priceItem, quoteTotals, type Basis, type PricingSettings } from "@/lib/pricing";
 import { itemFromProduct, type MaterialRow, type ProductRow } from "@/lib/quote-build";
 import { money, number, PRODUCT_TYPE_LABEL, UNIT_LABEL } from "@/lib/format";
+import { LIGHTING_LABEL, type InstallConfig, type LetterConfig } from "@/lib/calc-config";
+import { defaultInstallInput, defaultLetterInput, deriveCalcItem, type CalcContext, type DerivedItem, type ItemCalc } from "@/lib/item-calc";
+import type { InstallInput } from "@/lib/install";
+import type { LetterInput, MaterialInfo } from "@/lib/letter";
 import { saveQuote, type QuotePayload } from "./actions";
+import { InstallPanel, LetterPanel } from "./calc-panels";
 
 type Line = { materialId: number; basis: Basis; factor: number };
 export type EditorItem = {
@@ -25,6 +30,12 @@ export type EditorItem = {
   materials: Line[];
   autoTimes: boolean;
   open: boolean;
+  /** Calculadora de letra caixa ou instalação; null = produto do catálogo ou avulso. */
+  calc: ItemCalc | null;
+  passThroughCost: number;
+  passThroughMarginPercent: number;
+  /** Descrição ainda gerada automaticamente (o vendedor não editou). */
+  autoDesc?: boolean;
 };
 export type EditorQuote = {
   id?: number;
@@ -46,9 +57,10 @@ type Props = {
   products: (ProductRow & { description: string | null })[];
   materials: (MaterialRow & { category: string })[];
   settings: PricingSettings & { marginPercent: number };
+  calcConfig: { letter: LetterConfig; install: InstallConfig };
 };
 
-export function QuoteEditor({ initial, customers, products, materials, settings }: Props) {
+export function QuoteEditor({ initial, customers, products, materials, settings, calcConfig }: Props) {
   const [q, setQ] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -59,6 +71,38 @@ export function QuoteEditor({ initial, customers, products, materials, settings 
     for (const m of materials) g.set(m.category, [...(g.get(m.category) ?? []), m]);
     return [...g.entries()];
   }, [materials]);
+
+  const matInfo = useMemo(
+    () => new Map<number, MaterialInfo>(materials.map((m) => [m.id, { id: m.id, name: m.name, unit: m.unit, unitCost: Number(m.unitCost) }])),
+    [materials],
+  );
+  const ctx: CalcContext = { letter: calcConfig.letter, install: calcConfig.install, materials: matInfo, laborHourCost: settings.laborHourCost };
+
+  /** Para itens de calculadora, insumos, tempos e custos vêm da calculadora. */
+  const effective = (it: EditorItem): { it: EditorItem; derived: DerivedItem | null } => {
+    if (!it.calc) return { it, derived: null };
+    const d = deriveCalcItem(it.calc, ctx);
+    return {
+      it: {
+        ...it,
+        materials: d.materials.map((m) => ({ materialId: m.materialId, basis: m.basis, factor: m.factor })),
+        machineMinutes: d.machineMinutes,
+        laborMinutes: d.laborMinutes,
+        extraCost: d.extraCost,
+        passThroughCost: d.passThroughCost,
+        passThroughMarginPercent: d.passThroughMarginPercent,
+        widthCm: 0,
+        heightCm: 0,
+        linearM: 0,
+      },
+      derived: d,
+    };
+  };
+
+  const calcDescription = (c: ItemCalc) =>
+    c.kind === "LETRA_CAIXA"
+      ? `Letra caixa${c.input.text.trim() ? ` “${c.input.text.trim()}”` : ""}, ${c.input.heightCm} cm de altura, iluminação ${LIGHTING_LABEL[c.input.lighting].toLowerCase()}`
+      : `Instalação: ${calcConfig.install.positions[c.input.positionIndex]?.name.toLowerCase() ?? ""}, ${c.input.heightM} m de altura`;
 
   const resolve = (it: EditorItem) =>
     priceItem(
@@ -71,7 +115,8 @@ export function QuoteEditor({ initial, customers, products, materials, settings 
       },
       settings,
     );
-  const results = q.items.map(resolve);
+  const views = q.items.map(effective);
+  const results = views.map((v) => resolve(v.it));
   const totals = quoteTotals(results, q.discount);
 
   const updateItem = (key: string, patch: Partial<EditorItem>) =>
@@ -93,9 +138,47 @@ export function QuoteEditor({ initial, customers, products, materials, settings 
       }),
     }));
 
+  const updateCalc = (key: string, patch: Partial<LetterInput> | Partial<InstallInput>) =>
+    setQ((cur) => ({
+      ...cur,
+      items: cur.items.map((it) => {
+        if (it.key !== key || !it.calc) return it;
+        const calc = { ...it.calc, input: { ...it.calc.input, ...patch } } as ItemCalc;
+        return { ...it, calc, description: it.autoDesc ? calcDescription(calc) : it.description };
+      }),
+    }));
+
+  const startCalc = (key: string, kind: ItemCalc["kind"]) => {
+    let calc: ItemCalc;
+    if (kind === "LETRA_CAIXA") {
+      calc = { kind, input: defaultLetterInput(calcConfig.letter) };
+    } else {
+      // Puxa peças e área da primeira letra caixa do orçamento, se houver.
+      const letterView = views.find((v) => v.derived?.letter);
+      const l = letterView?.derived?.letter;
+      calc = { kind, input: defaultInstallInput(calcConfig.install, l ? { pieces: l.letters, areaM2: l.frontAreaM2 } : undefined) };
+    }
+    updateItem(key, {
+      calc,
+      productId: null,
+      type: kind,
+      description: calcDescription(calc),
+      autoDesc: true,
+      marginPercent: settings.marginPercent,
+      materials: [],
+      autoTimes: false,
+    });
+  };
+
+  const onKindChange = (key: string, value: string) => {
+    if (value === "LETRA") return startCalc(key, "LETRA_CAIXA");
+    if (value === "INST") return startCalc(key, "INSTALACAO");
+    applyProduct(key, Number(value));
+  };
+
   const applyProduct = (key: string, productId: number) => {
     const p = prodById.get(productId);
-    if (!p) return updateItem(key, { productId: null });
+    if (!p) return updateItem(key, { productId: null, calc: null, type: "OUTRO", passThroughCost: 0, passThroughMarginPercent: 0 });
     const it = q.items.find((i) => i.key === key)!;
     const base = itemFromProduct(p, matById, it, settings.marginPercent);
     updateItem(key, {
@@ -107,6 +190,10 @@ export function QuoteEditor({ initial, customers, products, materials, settings 
       marginPercent: base.marginPercent,
       materials: p.materials,
       autoTimes: true,
+      calc: null,
+      extraCost: 0,
+      passThroughCost: 0,
+      passThroughMarginPercent: 0,
     });
   };
 
@@ -118,6 +205,7 @@ export function QuoteEditor({ initial, customers, products, materials, settings 
         {
           key: newKey(), productId: null, type: "OUTRO", description: "", quantity: 1, widthCm: 0, heightCm: 0, linearM: 0,
           machineMinutes: 0, laborMinutes: 0, extraCost: 0, marginPercent: settings.marginPercent, materials: [], autoTimes: true, open: false,
+          calc: null, passThroughCost: 0, passThroughMarginPercent: 0,
         },
       ],
     }));
@@ -132,7 +220,7 @@ export function QuoteEditor({ initial, customers, products, materials, settings 
       deliveryDays: q.deliveryDays === "" ? undefined : q.deliveryDays,
       notes: q.notes,
       discount: q.discount,
-      items: q.items.map(({ key: _k, autoTimes: _a, open: _o, ...it }) => ({
+      items: views.map(({ it: { key: _k, autoTimes: _a, open: _o, autoDesc: _d, ...it } }) => ({
         ...it,
         type: it.type as QuotePayload["items"][number]["type"],
         materials: it.materials.filter((l) => l.materialId),
@@ -173,6 +261,8 @@ export function QuoteEditor({ initial, customers, products, materials, settings 
 
       {q.items.map((it, idx) => {
         const r = results[idx];
+        const derived = views[idx].derived;
+        const kindValue = it.calc ? (it.calc.kind === "LETRA_CAIXA" ? "LETRA" : "INST") : (it.productId ?? "");
         return (
           <div key={it.key} className="card p-6">
             <div className="mb-4 flex items-start justify-between gap-4">
@@ -181,8 +271,12 @@ export function QuoteEditor({ initial, customers, products, materials, settings 
             </div>
             <div className="grid gap-4 md:grid-cols-12">
               <Field label="Produto (modelo de cálculo)" className="md:col-span-5">
-                <select value={it.productId ?? ""} onChange={(e) => applyProduct(it.key, Number(e.target.value))} className="input">
+                <select value={kindValue} onChange={(e) => onKindChange(it.key, e.target.value)} className="input">
                   <option value="">Item avulso (sem modelo)</option>
+                  <optgroup label="Calculadoras">
+                    <option value="LETRA">Letra caixa (calculadora)</option>
+                    <option value="INST">Instalação (calculadora)</option>
+                  </optgroup>
                   {Object.entries(PRODUCT_TYPE_LABEL).map(([type, label]) => {
                     const ps = products.filter((p) => p.type === type);
                     return ps.length ? <optgroup key={type} label={label}>{ps.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup> : null;
@@ -190,18 +284,38 @@ export function QuoteEditor({ initial, customers, products, materials, settings 
                 </select>
               </Field>
               <Field label="Descrição no orçamento *" className="md:col-span-7">
-                <input value={it.description} onChange={(e) => updateItem(it.key, { description: e.target.value })} className="input" />
+                <input value={it.description} onChange={(e) => updateItem(it.key, { description: e.target.value, autoDesc: false })} className="input" />
               </Field>
               <Field label="Quantidade" className="md:col-span-2">{numInput(it.quantity, (n) => updateItem(it.key, { quantity: n }))}</Field>
-              <Field label="Largura (cm)" className="md:col-span-2">{numInput(it.widthCm, (n) => updateItem(it.key, { widthCm: n }))}</Field>
-              <Field label="Altura (cm)" className="md:col-span-2">{numInput(it.heightCm, (n) => updateItem(it.key, { heightCm: n }))}</Field>
-              <Field label="Metros lineares" className="md:col-span-2" hint="Neon, perímetro da letra">{numInput(it.linearM, (n) => updateItem(it.key, { linearM: n }))}</Field>
+              {it.calc ? (
+                <div className="md:col-span-6" />
+              ) : (
+                <>
+                  <Field label="Largura (cm)" className="md:col-span-2">{numInput(it.widthCm, (n) => updateItem(it.key, { widthCm: n }))}</Field>
+                  <Field label="Altura (cm)" className="md:col-span-2">{numInput(it.heightCm, (n) => updateItem(it.key, { heightCm: n }))}</Field>
+                  <Field label="Metros lineares" className="md:col-span-2" hint="Neon, perímetro da letra">{numInput(it.linearM, (n) => updateItem(it.key, { linearM: n }))}</Field>
+                </>
+              )}
               <div className="rounded-md bg-indigo-50 p-3 md:col-span-4">
                 <div className="text-xs text-indigo-700">Preço unitário · total</div>
                 <div className="text-lg font-semibold text-indigo-900">{money(r.unitPrice)} · {money(r.totalPrice)}</div>
-                <div className="text-xs text-slate-500">Custo {money(r.unitCost)} / un · área {number(r.areaM2)} m²</div>
+                <div className="text-xs text-slate-500">Custo {money(r.unitCost)} / un{it.calc ? "" : ` · área ${number(r.areaM2)} m²`}</div>
               </div>
             </div>
+
+            {it.calc?.kind === "LETRA_CAIXA" && derived?.letter && (
+              <LetterPanel
+                input={it.calc.input}
+                onChange={(patch) => updateCalc(it.key, patch)}
+                result={derived.letter}
+                cfg={calcConfig.letter}
+                materials={materials.map((m) => ({ ...matInfo.get(m.id)!, category: m.category }))}
+                unitPrice={r.unitPrice}
+              />
+            )}
+            {it.calc?.kind === "INSTALACAO" && derived?.install && (
+              <InstallPanel input={it.calc.input} onChange={(patch) => updateCalc(it.key, patch)} result={derived.install} cfg={calcConfig.install} />
+            )}
 
             <button type="button" className="mt-4 text-sm text-indigo-700 hover:underline" onClick={() => updateItem(it.key, { open: !it.open })}>
               {it.open ? "▾ Ocultar composição de custo" : "▸ Ver e ajustar composição de custo"}
@@ -209,6 +323,30 @@ export function QuoteEditor({ initial, customers, products, materials, settings 
 
             {it.open && (
               <div className="mt-4 space-y-4 border-t border-slate-100 pt-4">
+                {it.calc ? (
+                  <>
+                    <div className="grid gap-4 md:grid-cols-4">
+                      <Field label="Margem (%)">{numInput(it.marginPercent, (n) => updateItem(it.key, { marginPercent: n }))}</Field>
+                      <div className="text-sm text-slate-500 md:col-span-3 md:self-end md:pb-2">
+                        Máquina {number(views[idx].it.machineMinutes)} min · mão de obra {number(views[idx].it.laborMinutes)} min. Para mudar os fatores, use Configurações.
+                      </div>
+                    </div>
+                    <table className="table">
+                      <thead><tr><th>Insumo</th><th className="text-right">Consumo</th><th className="text-right">Custo</th></tr></thead>
+                      <tbody>
+                        {r.materials.map((m, i) => (
+                          <tr key={i}>
+                            <td>{m.name}</td>
+                            <td className="whitespace-nowrap text-right">{number(m.consumption)} {UNIT_LABEL[m.unit] ?? ""}</td>
+                            <td className="whitespace-nowrap text-right">{money(m.cost)}</td>
+                          </tr>
+                        ))}
+                        {r.materials.length === 0 && <tr><td colSpan={3} className="text-slate-500">Sem insumos de produção.</td></tr>}
+                      </tbody>
+                    </table>
+                  </>
+                ) : (
+                <>
                 <div className="grid gap-4 md:grid-cols-4">
                   <Field label="Minutos de máquina">{numInput(it.machineMinutes, (n) => updateItem(it.key, { machineMinutes: n, autoTimes: false }))}</Field>
                   <Field label="Minutos de mão de obra">{numInput(it.laborMinutes, (n) => updateItem(it.key, { laborMinutes: n, autoTimes: false }))}</Field>
@@ -245,8 +383,10 @@ export function QuoteEditor({ initial, customers, products, materials, settings 
                   </tbody>
                 </table>
                 <button type="button" className="btn-secondary" onClick={() => updateItem(it.key, { materials: [...it.materials, { materialId: 0, basis: "AREA", factor: 1 }] })}>+ Insumo</button>
+                </>
+                )}
                 <dl className="grid gap-2 text-sm sm:grid-cols-3 lg:grid-cols-6">
-                  {[["Insumos", r.materialCost], ["Perda", r.wasteCost], ["Máquina", r.machineCost], ["Mão de obra", r.laborCost], ["Extras", r.extraCost], ["Custo unitário", r.unitCost]].map(([k, v]) => (
+                  {[["Insumos", r.materialCost], ["Perda", r.wasteCost], ["Máquina", r.machineCost], ["Mão de obra", r.laborCost], ["Extras", r.extraCost], ...(r.passThroughCost ? [["Repasse", r.passThroughCost]] : []), ["Custo unitário", r.unitCost]].map(([k, v]) => (
                     <div key={k as string} className="rounded-md bg-slate-50 p-2"><dt className="text-xs text-slate-500">{k}</dt><dd className="font-medium">{money(v as number)}</dd></div>
                   ))}
                 </dl>

@@ -1,3 +1,4 @@
+import { SettingsTabs } from "@/components/config-fields";
 import { PageHeader } from "@/components/ui";
 import { getSettings } from "../produtos/queries";
 import { SettingsForm } from "./settings-form";
@@ -9,6 +10,7 @@ export default async function SettingsPage() {
   return (
     <>
       <PageHeader title="Configurações" subtitle="Valores usados em todos os novos orçamentos." />
+      <SettingsTabs active="geral" />
       <SettingsForm s={s} />
     </>
   );

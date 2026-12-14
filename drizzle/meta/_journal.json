@@ -15,6 +15,13 @@
       "when": 1797077349827,
       "tag": "0001_demo_cleared",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797229969108,
+      "tag": "0002_letra_caixa_instalacao",
+      "breakpoints": true
     }
   ]
 }

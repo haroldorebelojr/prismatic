@@ -5,6 +5,7 @@
  * Custo unitário = insumos × (1 + perda%) + horas de máquina × custo/h
  *                + horas de mão de obra × custo/h + custos extras
  * Preço unitário = custo ÷ (1 − (margem% + impostos% + comissão%) / 100)
+ *                + repasse ÷ (1 − (margem de repasse% + impostos% + comissão%) / 100)
  * (mark-up divisor: a margem, os impostos e a comissão saem do preço final)
  */
 
@@ -43,6 +44,9 @@ export type ItemInput = {
   extraCost: number;
   marginPercent: number;
   materials: MaterialLineInput[];
+  /** Aluguel de equipamento e taxas: repassados com margem menor. */
+  passThroughCost?: number;
+  passThroughMarginPercent?: number;
 };
 
 export type MaterialLineResult = MaterialLineInput & {
@@ -58,6 +62,7 @@ export type ItemResult = {
   machineCost: number;
   laborCost: number;
   extraCost: number;
+  passThroughCost: number;
   unitCost: number;
   unitPrice: number;
   totalCost: number;
@@ -105,13 +110,21 @@ export function priceItem(item: ItemInput, settings: PricingSettings): ItemResul
   const machineCost = (safe(item.machineMinutes) / 60) * safe(settings.machineHourCost);
   const laborCost = (safe(item.laborMinutes) / 60) * safe(settings.laborHourCost);
   const extraCost = safe(item.extraCost);
-  const unitCost = materialCost + wasteCost + machineCost + laborCost + extraCost;
+  const passThroughCost = safe(item.passThroughCost ?? 0);
+  const ownCost = materialCost + wasteCost + machineCost + laborCost + extraCost;
+  const unitCost = ownCost + passThroughCost;
 
   const deductionsPercent = Math.min(
     safe(item.marginPercent) + safe(settings.taxPercent) + safe(settings.commissionPercent),
     MAX_DEDUCTIONS,
   );
-  const unitPrice = round2(unitCost / (1 - deductionsPercent / 100));
+  const passDeductions = Math.min(
+    safe(item.passThroughMarginPercent ?? 0) + safe(settings.taxPercent) + safe(settings.commissionPercent),
+    MAX_DEDUCTIONS,
+  );
+  const unitPrice = round2(
+    ownCost / (1 - deductionsPercent / 100) + passThroughCost / (1 - passDeductions / 100),
+  );
   const quantity = safe(item.quantity);
 
   return {
@@ -122,6 +135,7 @@ export function priceItem(item: ItemInput, settings: PricingSettings): ItemResul
     machineCost: round2(machineCost),
     laborCost: round2(laborCost),
     extraCost: round2(extraCost),
+    passThroughCost: round2(passThroughCost),
     unitCost: round2(unitCost),
     unitPrice,
     totalCost: round2(unitCost * quantity),

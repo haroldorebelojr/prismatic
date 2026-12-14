@@ -26,6 +26,7 @@ export default async function NewQuotePage({ searchParams }: PageProps<"/orcamen
             {
               key: "i0", productId: null, type: "OUTRO", description: "", quantity: 1, widthCm: 0, heightCm: 0, linearM: 0,
               machineMinutes: 0, laborMinutes: 0, extraCost: 0, marginPercent: data.settings.marginPercent, materials: [], autoTimes: true, open: false,
+              calc: null, passThroughCost: 0, passThroughMarginPercent: 0,
             },
           ],
         }}

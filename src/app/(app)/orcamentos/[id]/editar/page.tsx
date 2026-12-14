@@ -44,6 +44,10 @@ export default async function EditQuotePage({ params }: PageProps<"/orcamentos/[
             materials: it.materials.map((m) => ({ materialId: m.materialId, basis: m.basis, factor: m.factor })),
             autoTimes: false,
             open: false,
+            calc: it.calc ?? null,
+            passThroughCost: Number(it.passThroughCost),
+            passThroughMarginPercent: Number(it.passThroughMarginPercent),
+            autoDesc: false,
           })),
         }}
       />

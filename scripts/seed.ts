@@ -10,6 +10,8 @@ import { priceItem, quoteTotals } from "../src/lib/pricing";
 import { itemFromProduct, type ProductRow } from "../src/lib/quote-build";
 import { toPricingSettings } from "../src/lib/settings";
 import { MATERIALS, PRODUCTS } from "./catalog";
+import { getCalcConfigs } from "../src/lib/calc-config-server";
+import { defaultInstallInput, defaultLetterInput, deriveCalcItem, type CalcContext, type ItemCalc } from "../src/lib/item-calc";
 
 const { users, settings, materials, products, customers, quotes, quoteItems } = schema;
 
@@ -87,7 +89,9 @@ const DEMO_CUSTOMERS = [
   { name: "Loja Ponto Kids", document: "78.901.234/0001-56", contactName: "Juliana Prado", phone: "(11) 98888-1008", city: "São Bernardo do Campo", state: "SP" },
 ];
 
-type DemoItem = { product: number; description: string; quantity: number; w: number; h: number; linear?: number };
+type DemoItem =
+  | { product: number; description: string; quantity: number; w: number; h: number; linear?: number }
+  | { calc: "LETRA" | "INST"; description: string };
 const DEMO_QUOTES: { customer: number; title: string; status: "RASCUNHO" | "ENVIADO" | "APROVADO" | "RECUSADO"; discount?: number; daysAgo: number; items: DemoItem[] }[] = [
   { customer: 0, title: "Neon da vitrine + placa do balcão", status: "APROVADO", daysAgo: 12, items: [
     { product: 2, description: "Neon “Aurora Café” branco quente", quantity: 1, w: 90, h: 40, linear: 4.5 },
@@ -97,7 +101,8 @@ const DEMO_QUOTES: { customer: number; title: string; status: "RASCUNHO" | "ENVI
     { product: 2, description: "Neon “Bella” rosa com coração", quantity: 1, w: 70, h: 50, linear: 3.8 },
   ] },
   { customer: 2, title: "Fachada com letra caixa", status: "APROVADO", discount: 300, daysAgo: 20, items: [
-    { product: 3, description: "Letra caixa “FORÇA TOTAL” iluminada", quantity: 1, w: 400, h: 60, linear: 18 },
+    { calc: "LETRA", description: "Letra caixa “FORÇA TOTAL”, 60 cm, iluminação frontal" },
+    { calc: "INST", description: "Instalação na fachada a 5 m, com plataforma tesoura" },
     { product: 6, description: "Fachada em ACM preto", quantity: 1, w: 600, h: 150 },
   ] },
   { customer: 3, title: "Sinalização interna da clínica", status: "RASCUNHO", daysAgo: 1, items: [
@@ -134,15 +139,45 @@ export async function seedDemo() {
   const matById = new Map(matRows.map((m) => [m.id, m]));
   const [s] = await db.select().from(settings);
   const ps = toPricingSettings(s);
+  const calcConfig = await getCalcConfigs();
+  const ctx: CalcContext = {
+    letter: calcConfig.letter,
+    install: calcConfig.install,
+    materials: new Map(matRows.map((m) => [m.id, { id: m.id, name: m.name, unit: m.unit, unitCost: Number(m.unitCost) }])),
+    laborHourCost: ps.laborHourCost,
+  };
+  const letterCalc: ItemCalc = {
+    kind: "LETRA_CAIXA",
+    input: { ...defaultLetterInput(calcConfig.letter), text: "FORÇA TOTAL", heightCm: 60, depthCm: 8 },
+  };
+  const installCalc: ItemCalc = {
+    kind: "INSTALACAO",
+    input: {
+      ...defaultInstallInput(calcConfig.install, { pieces: 10, areaM2: 1.485 }),
+      distanceKm: 15,
+      heightM: 5,
+      equipmentIndex: Math.max(0, calcConfig.install.equipment.findIndex((e) => /tesoura/i.test(e.name))),
+    },
+  };
   const [admin] = await db.select().from(users).limit(1);
 
   let number = 1001;
   for (const q of DEMO_QUOTES) {
     const created = new Date(Date.now() - q.daysAgo * 86400000);
     const priced = q.items.map((it, position) => {
+      if ("calc" in it) {
+        const calc = it.calc === "LETRA" ? letterCalc : installCalc;
+        const d = deriveCalcItem(calc, ctx);
+        const input = {
+          quantity: 1, widthCm: 0, heightCm: 0, linearM: 0, machineMinutes: d.machineMinutes, laborMinutes: d.laborMinutes,
+          extraCost: d.extraCost, marginPercent: ps.marginPercent, materials: d.materials,
+          passThroughCost: d.passThroughCost, passThroughMarginPercent: d.passThroughMarginPercent,
+        };
+        return { it, product: null, calc, input, result: priceItem(input, ps), position };
+      }
       const product = prodRows[it.product];
       const input = itemFromProduct(product, matById, { quantity: it.quantity, widthCm: it.w, heightCm: it.h, linearM: it.linear ?? 0 }, ps.marginPercent);
-      return { it, product, input, result: priceItem(input, ps), position };
+      return { it, product, calc: null, input: { ...input, passThroughCost: 0, passThroughMarginPercent: 0 }, result: priceItem(input, ps), position };
     });
     const totals = quoteTotals(priced.map((p) => p.result), q.discount ?? 0);
     const validUntil = new Date(created.getTime() + s.quoteValidityDays * 86400000);
@@ -166,11 +201,14 @@ export async function seedDemo() {
       })
       .returning({ id: quotes.id });
     await db.insert(quoteItems).values(
-      priced.map(({ it, product, input, result, position }) => ({
+      priced.map(({ it, product, calc, input, result, position }) => ({
         quoteId: quote.id,
         position,
-        productId: product.id,
-        type: product.type as (typeof schema.productType.enumValues)[number],
+        productId: product?.id ?? null,
+        type: (calc?.kind ?? product!.type) as (typeof schema.productType.enumValues)[number],
+        calc,
+        passThroughCost: String(input.passThroughCost),
+        passThroughMarginPercent: String(input.passThroughMarginPercent),
         description: it.description,
         quantity: String(input.quantity),
         widthCm: String(input.widthCm),

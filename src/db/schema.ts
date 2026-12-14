@@ -11,6 +11,8 @@ import {
   jsonb,
   date,
 } from "drizzle-orm/pg-core";
+import type { InstallConfig, LetterConfig } from "../lib/calc-config";
+import type { ItemCalc } from "../lib/item-calc";
 
 /** Valores monetários e quantidades usam numeric; o driver devolve string. */
 const money = (name: string) => numeric(name, { precision: 14, scale: 2 });
@@ -46,6 +48,10 @@ export const settings = pgTable("settings", {
   quoteTerms: text("quote_terms"),
   /** true depois de "zerar dados": impede recriar a simulação. */
   demoCleared: boolean("demo_cleared").notNull().default(false),
+  /** Parâmetros da calculadora de letra caixa (ver src/lib/calc-config.ts). */
+  letterConfig: jsonb("letter_config").$type<Partial<LetterConfig>>(),
+  /** Parâmetros da calculadora de instalação. */
+  installConfig: jsonb("install_config").$type<Partial<InstallConfig>>(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -87,6 +93,7 @@ export const productType = pgEnum("product_type", [
   "LETRA_CAIXA",
   "PLACA",
   "ADESIVO",
+  "INSTALACAO",
   "OUTRO",
 ]);
 
@@ -162,7 +169,11 @@ export const quoteItems = pgTable("quote_items", {
   machineMinutes: qty("machine_minutes").notNull().default("0"),
   laborMinutes: qty("labor_minutes").notNull().default("0"),
   extraCost: money("extra_cost").notNull().default("0"),
+  passThroughCost: money("pass_through_cost").notNull().default("0"),
+  passThroughMarginPercent: qty("pass_through_margin_percent").notNull().default("0"),
   marginPercent: qty("margin_percent").notNull(),
+  /** Entradas da calculadora (letra caixa ou instalação), para reabrir e editar. */
+  calc: jsonb("calc").$type<ItemCalc | null>(),
   /** Retrato dos insumos e custos no momento do orçamento. */
   materials: jsonb("materials").$type<QuoteItemMaterialSnapshot[]>().notNull().default([]),
   unitCost: money("unit_cost").notNull(),
