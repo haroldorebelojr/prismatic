@@ -153,7 +153,7 @@ export function InstallDiagram({ input, result, cfg }: { input: InstallInput; re
       <circle cx={78} cy={groundY - 3} r={3} fill="#475569" />
       <circle cx={97} cy={groundY - 3} r={3} fill="#475569" />
       <Arrow x1={60} y1={groundY - 60} x2={bx - 60} y2={groundY - 60} label={`${number(input.distanceKm)} km × 2 (ida e volta)`} lx={(60 + bx - 60) / 2} ly={groundY - 66} />
-      <text x={(60 + bx - 60) / 2} y={groundY - 44} fontSize={10} textAnchor="middle" fill="#64748b">viagem {hours(result.travelMinutes)} · {money(result.travelCost)}</text>
+      <text x={(60 + bx - 60) / 2} y={groundY - 44} fontSize={10} textAnchor="middle" fill="#64748b">viagem {hours(result.travelMinutes)}{result.travelCost > 0 ? ` · ${money(result.travelCost)}` : ""}</text>
 
       {/* prédio */}
       <rect x={bx} y={groundY - 165} width={bw} height={165} fill="#f8fafc" stroke="#94a3b8" />

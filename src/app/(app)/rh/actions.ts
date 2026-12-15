@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNotNull, or } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
@@ -39,7 +39,7 @@ export async function saveEmployee(_prev: { error?: string } | undefined, f: For
 
 /** Apontamento de horas (em uma OP, numa entrega/instalação ou avulso). */
 export async function addTime(_prev: { error?: string; ok?: boolean } | undefined, f: FormData) {
-  await requireRole("ADMIN");
+  const user = await requireRole("ADMIN", "PRODUCAO");
   const employeeId = Number(f.get("employeeId") || 0);
   const date = str(f, "date");
   const hours = parseDecimal(f.get("hours"));
@@ -50,6 +50,7 @@ export async function addTime(_prev: { error?: string; ok?: boolean } | undefine
   if (!activity) return { error: "Escolha a atividade." };
   const productionOrderId = Number(f.get("productionOrderId") || 0) || null;
   const deliveryId = Number(f.get("deliveryId") || 0) || null;
+  if (user.role !== "ADMIN" && !productionOrderId && !deliveryId) return { error: "Aponte as horas dentro de uma ordem de produção ou entrega." };
   await db.insert(schema.timeEntries).values({ employeeId, date, minutes: Math.round(hours * 60), activity, productionOrderId, deliveryId, notes: str(f, "notes") || null });
   revalidatePath("/rh", "layout");
   if (productionOrderId) revalidatePath(`/producao/${productionOrderId}`);
@@ -58,8 +59,10 @@ export async function addTime(_prev: { error?: string; ok?: boolean } | undefine
 }
 
 export async function deleteTime(f: FormData) {
-  await requireRole("ADMIN");
-  const [t] = await db.delete(schema.timeEntries).where(eq(schema.timeEntries.id, Number(f.get("id")))).returning();
+  const user = await requireRole("ADMIN", "PRODUCAO");
+  // a Produção apaga só horas de ordem ou entrega; as avulsas são do gestor
+  const linked = user.role === "ADMIN" ? undefined : or(isNotNull(schema.timeEntries.productionOrderId), isNotNull(schema.timeEntries.deliveryId));
+  const [t] = await db.delete(schema.timeEntries).where(and(eq(schema.timeEntries.id, Number(f.get("id"))), linked)).returning();
   revalidatePath("/rh", "layout");
   if (t?.productionOrderId) revalidatePath(`/producao/${t.productionOrderId}`);
   if (t?.deliveryId) revalidatePath(`/entregas/${t.deliveryId}`);

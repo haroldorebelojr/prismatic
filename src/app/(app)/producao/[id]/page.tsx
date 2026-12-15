@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Badge, PageHeader } from "@/components/ui";
 import { dateBR, number, PRODUCT_TYPE_LABEL, PRODUCTION_FLOW, PRODUCTION_STATUS_COLOR, PRODUCTION_STATUS_LABEL, todayISO, UNIT_LABEL } from "@/lib/format";
+import { requireUser } from "@/lib/auth";
+import { isManager } from "@/lib/permissions";
 import { stockRows } from "@/lib/operations-server";
 import { neighborStages } from "@/lib/production-flow";
 import { cancelProduction, issueNow, moveProduction, toggleItemDone, updateProduction } from "../actions";
@@ -16,6 +18,8 @@ const hours = (min: number) => `${(Math.round((min / 60) * 10) / 10).toLocaleStr
 
 export default async function ProductionOrderPage({ params }: PageProps<"/producao/[id]">) {
   const { id } = await params;
+  const { role } = await requireUser();
+  const manager = isManager(role);
   const order = (await listOrders([...PRODUCTION_FLOW, "CANCELADO"])).find((x) => x.o.id === Number(id));
   if (!order) notFound();
   const { o, customer, quoteNumber, items, requirements, hasInstall } = order;
@@ -49,7 +53,7 @@ export default async function ProductionOrderPage({ params }: PageProps<"/produc
       {o.status === "CANCELADO" && quoteApproved && (
         <p className="mb-4 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
           A ordem está cancelada, mas o orçamento continua aprovado e com cobranças em aberto.{" "}
-          <Link href={`/orcamentos/${o.quoteId}/cancelar?status=CANCELADO`} className="font-medium underline">Cancelar o pedido inteiro</Link>
+          {manager ? <Link href={`/orcamentos/${o.quoteId}/cancelar?status=CANCELADO`} className="font-medium underline">Cancelar o pedido inteiro</Link> : "Avise o gestor."}
         </p>
       )}
       <div className="mb-6 flex flex-wrap items-center gap-2">
@@ -64,7 +68,7 @@ export default async function ProductionOrderPage({ params }: PageProps<"/produc
           o.quoteId ? (
             <>
               <form action={cancelProduction}><input type="hidden" name="id" value={o.id} /><button className="btn-secondary" title="Cancela só a produção; o orçamento e as cobranças continuam">Cancelar só a ordem</button></form>
-              <Link href={`/orcamentos/${o.quoteId}/cancelar?status=CANCELADO`} className="btn-danger">Cancelar o pedido inteiro</Link>
+              {manager && <Link href={`/orcamentos/${o.quoteId}/cancelar?status=CANCELADO`} className="btn-danger">Cancelar o pedido inteiro</Link>}
             </>
           ) : (
             <form action={cancelProduction}><input type="hidden" name="id" value={o.id} /><button className="btn-danger">Cancelar ordem</button></form>
@@ -73,8 +77,8 @@ export default async function ProductionOrderPage({ params }: PageProps<"/produc
       </div>
 
       <div className="mb-6 grid gap-4 text-sm md:grid-cols-4">
-        <div className="card p-4"><div className="text-xs text-slate-500">Cliente</div><Link href={`/clientes/${o.customerId}`} className="font-medium text-indigo-700 hover:underline">{customer}</Link></div>
-        <div className="card p-4"><div className="text-xs text-slate-500">Orçamento</div>{o.quoteId ? <Link href={`/orcamentos/${o.quoteId}`} className="text-indigo-700 hover:underline">nº {quoteNumber}</Link> : "—"}</div>
+        <div className="card p-4"><div className="text-xs text-slate-500">Cliente</div>{manager ? <Link href={`/clientes/${o.customerId}`} className="font-medium text-indigo-700 hover:underline">{customer}</Link> : <span className="font-medium">{customer}</span>}</div>
+        <div className="card p-4"><div className="text-xs text-slate-500">Orçamento</div>{!o.quoteId ? "—" : manager ? <Link href={`/orcamentos/${o.quoteId}`} className="text-indigo-700 hover:underline">nº {quoteNumber}</Link> : `nº ${quoteNumber}`}</div>
         <div className="card p-4"><div className="text-xs text-slate-500">Prazo de entrega</div><span className={late ? "font-semibold text-rose-700" : ""}>{dateBR(o.dueDate) || "—"}{late ? " · atrasada" : ""}</span></div>
         <div className="card p-4"><div className="text-xs text-slate-500">Tempo estimado</div>máquina {hours(machine)} · mão de obra {hours(labor)}</div>
       </div>
@@ -119,7 +123,7 @@ export default async function ProductionOrderPage({ params }: PageProps<"/produc
                   <td className="text-right">{number(r.quantity)} {UNIT_LABEL[r.unit]}</td>
                   <td className="text-right">{number(s?.stock ?? 0)}</td>
                   <td className={`text-right ${short ? "font-semibold text-rose-700" : ""}`}>{o.materialsIssued ? "" : number(avail)}</td>
-                  <td className="text-right">{short && <Link href={`/compras/novo?insumo=${r.materialId}`} className="text-xs text-indigo-700 hover:underline">comprar</Link>}</td>
+                  <td className="text-right">{short && manager && <Link href={`/compras/novo?insumo=${r.materialId}`} className="text-xs text-indigo-700 hover:underline">comprar</Link>}</td>
                 </tr>
               );
             })}

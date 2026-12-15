@@ -4,12 +4,15 @@ import { desc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { Badge, PageHeader } from "@/components/ui";
 import { dateBR, money, MOVEMENT_LABEL, number, STOCK_STATUS_COLOR, STOCK_STATUS_LABEL, UNIT_LABEL } from "@/lib/format";
+import { requireUser } from "@/lib/auth";
+import { isManager } from "@/lib/permissions";
 import { STOCK_STATUS } from "@/lib/operations";
 import { stockRows } from "@/lib/operations-server";
 import { MovementForm } from "./movement-form";
 
 export default async function MaterialStockPage({ params }: PageProps<"/estoque/[id]">) {
   const { id } = await params;
+  const manager = isManager((await requireUser()).role);
   const [m] = await db.select().from(schema.materials).where(eq(schema.materials.id, Number(id)));
   if (!m) notFound();
   const sm = schema.stockMovements;
@@ -64,7 +67,7 @@ export default async function MaterialStockPage({ params }: PageProps<"/estoque/
                   <td className="text-right">{number(mv.balanceAfter)}</td>
                   <td className="text-right text-slate-500">{mv.unitCost ? money(mv.unitCost) : ""}</td>
                   <td className="text-slate-600">
-                    {po && mv.purchaseOrderId && <Link href={`/compras/${mv.purchaseOrderId}`} className="mr-1 text-indigo-700 hover:underline">Compra {po}</Link>}
+                    {po && mv.purchaseOrderId && (manager ? <Link href={`/compras/${mv.purchaseOrderId}`} className="mr-1 text-indigo-700 hover:underline">Compra {po}</Link> : <span className="mr-1">Compra {po}</span>)}
                     {op && mv.productionOrderId && <Link href={`/producao/${mv.productionOrderId}`} className="mr-1 text-indigo-700 hover:underline">OP {op}</Link>}
                     {mv.note}
                   </td>

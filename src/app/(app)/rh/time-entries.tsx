@@ -1,6 +1,8 @@
 import { and, desc, eq, type SQL } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { requireUser } from "@/lib/auth";
 import { hourlyCost } from "@/lib/finance";
+import { seesCosts } from "@/lib/permissions";
 import { dateBR, money, todayISO } from "@/lib/format";
 import { deleteTime } from "./actions";
 import { TimeForm } from "./time-form";
@@ -17,13 +19,15 @@ export async function TimeEntries({ productionOrderId, deliveryId, defaultActivi
   estimateMinutes?: number;
   estimateCost?: number;
 }) {
+  const showCosts = seesCosts((await requireUser()).role);
   const t = schema.timeEntries;
   const where: SQL[] = [];
   if (deliveryId) where.push(eq(t.deliveryId, deliveryId));
   else if (productionOrderId) where.push(eq(t.productionOrderId, productionOrderId));
   const [rows, employees] = await Promise.all([
     db.select({ t, e: schema.employees }).from(t).innerJoin(schema.employees, eq(schema.employees.id, t.employeeId)).where(and(...where)).orderBy(desc(t.date), desc(t.id)),
-    db.select().from(schema.employees).where(eq(schema.employees.active, true)).orderBy(schema.employees.name),
+    // só nome: salário não pode ir para o navegador
+    db.select({ id: schema.employees.id, name: schema.employees.name }).from(schema.employees).where(eq(schema.employees.active, true)).orderBy(schema.employees.name),
   ]);
   const cost = (e: typeof schema.employees.$inferSelect) => hourlyCost({ monthlyPay: Number(e.monthlyPay), chargesPercent: Number(e.chargesPercent), hoursPerMonth: Number(e.hoursPerMonth) });
   const totalMin = rows.reduce((s, r) => s + r.t.minutes, 0);
@@ -35,10 +39,10 @@ export async function TimeEntries({ productionOrderId, deliveryId, defaultActivi
       <div className="flex flex-wrap items-baseline justify-between gap-2 p-4">
         <h2 className="font-semibold">Horas apontadas</h2>
         <div className="text-sm">
-          <b>{fmtHours(totalMin)}</b> · custo real <b>{money(totalCost)}</b>
+          <b>{fmtHours(totalMin)}</b>{showCosts && <> · custo real <b>{money(totalCost)}</b></>}
           {estimateMinutes != null && (
             <span className={`ml-2 ${over ? "font-semibold text-rose-700" : "text-slate-500"}`}>
-              (orçado {fmtHours(estimateMinutes)}{estimateCost != null ? ` · ${money(estimateCost)}` : ""}{over ? " · passou do orçado" : ""})
+              (orçado {fmtHours(estimateMinutes)}{showCosts && estimateCost != null ? ` · ${money(estimateCost)}` : ""}{over ? " · passou do orçado" : ""})
             </span>
           )}
         </div>
@@ -48,7 +52,7 @@ export async function TimeEntries({ productionOrderId, deliveryId, defaultActivi
         <tbody>
           {rows.map(({ t: x, e }) => (
             <tr key={x.id}>
-              <td>{dateBR(x.date)}</td><td>{e.name}</td><td>{x.activity}</td><td className="text-right">{fmtHours(x.minutes)}</td><td className="text-right text-slate-500">{money((x.minutes / 60) * cost(e))}</td>
+              <td>{dateBR(x.date)}</td><td>{e.name}</td><td>{x.activity}</td><td className="text-right">{fmtHours(x.minutes)}</td>{showCosts && <td className="text-right text-slate-500">{money((x.minutes / 60) * cost(e))}</td>}
               <td className="text-right"><form action={deleteTime}><input type="hidden" name="id" value={x.id} /><button className="text-xs text-rose-700 hover:underline">apagar</button></form></td>
             </tr>
           ))}

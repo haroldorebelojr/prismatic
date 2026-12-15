@@ -1,22 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { Field, FormError } from "@/components/ui";
-import { BASIS_LABEL, priceItem, quoteTotals, type Basis, type PricingSettings } from "@/lib/pricing";
+import { BASIS_LABEL, priceItem, quoteTotals, type Basis, type ItemResult, type PricingSettings } from "@/lib/pricing";
 import { itemFromProduct, type MaterialRow, type ProductRow } from "@/lib/quote-build";
 import { money, number, PRODUCT_TYPE_LABEL, UNIT_LABEL } from "@/lib/format";
 import { LIGHTING_LABEL, type InstallConfig, type LetterConfig } from "@/lib/calc-config";
 import { defaultCutServiceInput, defaultInstallInput, defaultLetterInput, defaultOutsourcedInput, defaultRentalInput, deriveCalcItem, type CalcContext, type CutServiceInput, type DerivedItem, type ItemCalc, type OutsourcedInput, type RentalInput } from "@/lib/item-calc";
 import type { InstallInput } from "@/lib/install";
 import type { LetterInput, MaterialInfo } from "@/lib/letter";
-import { saveQuote, type QuotePayload } from "./actions";
+import type { LimitedPreviewItem } from "@/lib/quote-limited";
+import { previewQuote, saveQuote, type QuotePayload } from "./actions";
 import { InstallPanel, LetterPanel } from "./calc-panels";
 import { CutServicePanel, OutsourcedPanel, RentalPanel } from "./extra-panels";
 
 type Line = { materialId: number; basis: Basis; factor: number };
 export type EditorItem = {
   key: string;
+  /** id do item gravado, ao editar */
+  sourceItemId?: number;
   productId: number | null;
   type: string;
   description: string;
@@ -55,6 +58,12 @@ export type EditorQuote = {
 };
 
 const KIND_VALUE: Record<ItemCalc["kind"], string> = { LETRA_CAIXA: "LETRA", INSTALACAO: "INST", LOCACAO: "LOC", TERCEIRIZADO: "TERC", CORTE_TERCEIROS: "CORTE" };
+
+/** Na tela do operador os custos não existem: só preço e medidas, vindos do servidor. */
+const limitedResult = (p?: LimitedPreviewItem): ItemResult => ({
+  areaM2: p?.areaM2 ?? 0, unitPrice: p?.unitPrice ?? 0, totalPrice: p?.totalPrice ?? 0,
+  materials: [], materialCost: 0, wasteCost: 0, machineCost: 0, laborCost: 0, extraCost: 0, passThroughCost: 0, unitCost: 0, totalCost: 0, deductionsPercent: 0,
+});
 
 let seq = 0;
 const newKey = () => `i${Date.now()}${seq++}`;
@@ -142,8 +151,17 @@ export function QuoteEditor({ initial, customers, products, materials, settings:
       },
       settings,
     );
-  const views = q.items.map(effective);
-  const results = views.map((v) => resolve(v.it));
+  // Operador: a prévia vem do servidor. Guardada por item, para o painel não sumir enquanto recalcula.
+  const [preview, setPreview] = useState<Record<string, { kind?: ItemCalc["kind"]; p: LimitedPreviewItem }>>({});
+  const [previewState, setPreviewState] = useState<{ busy: boolean; error: string | null }>({ busy: limited, error: null });
+  const limitedView = (it: EditorItem): { it: EditorItem; derived: DerivedItem | null } => {
+    const hit = preview[it.key];
+    if (!it.calc || !hit || hit.kind !== it.calc.kind) return { it, derived: null };
+    const zero = { materials: [], laborMinutes: 0, extraCost: 0, passThroughCost: 0, passThroughMarginPercent: 0 };
+    return { it: { ...it, machineMinutes: hit.p.machineMinutes }, derived: { ...zero, machineMinutes: hit.p.machineMinutes, letter: hit.p.letter, install: hit.p.install } };
+  };
+  const views = q.items.map(limited ? limitedView : effective);
+  const results = views.map((v) => (limited ? limitedResult(preview[v.it.key]?.p) : resolve(v.it)));
   const totals = quoteTotals(results, q.discount);
 
   const updateItem = (key: string, patch: Partial<EditorItem>) =>
@@ -246,27 +264,53 @@ export function QuoteEditor({ initial, customers, products, materials, settings:
       ],
     }));
 
+  const buildPayload = (): QuotePayload => ({
+    id: q.id,
+    customerId: Number(q.customerId),
+    title: q.title,
+    validUntil: q.validUntil,
+    deliveryDays: q.deliveryDays === "" ? undefined : q.deliveryDays,
+    notes: q.notes,
+    discount: q.discount,
+    partnerId: q.partnerId,
+    partnerCommissionPercent: q.partnerCommissionPercent,
+    internalNotes: q.internalNotes,
+    items: views.map(({ it: { key: _k, autoTimes: _a, open: _o, autoDesc: _d, ...it } }) => ({
+      ...it,
+      type: it.type as QuotePayload["items"][number]["type"],
+      materials: it.materials.filter((l) => l.materialId),
+    })),
+  });
+
+  // Pede os preços ao servidor um instante depois da última mudança; respostas atrasadas são ignoradas.
+  const previewKey = limited ? JSON.stringify([q.partnerId, q.items.map((i) => [i.key, i.productId, i.quantity, i.widthCm, i.heightCm, i.linearM, i.calc])]) : "";
+  const request = useRef(0);
+  useEffect(() => {
+    if (!limited) return;
+    const n = ++request.current;
+    const keys = q.items.map((i) => ({ key: i.key, kind: i.calc?.kind }));
+    const payload = buildPayload();
+    const timer = setTimeout(async () => {
+      setPreviewState({ busy: true, error: null });
+      try {
+        const r = await previewQuote(payload);
+        if (n !== request.current) return;
+        if ("error" in r) return setPreviewState({ busy: false, error: r.error });
+        setPreview(Object.fromEntries(keys.map(({ key, kind }, i) => [key, { kind, p: r.items[i] }])));
+        setPreviewState({ busy: false, error: null });
+      } catch {
+        if (n === request.current) setPreviewState({ busy: false, error: "Não consegui calcular o preço agora. Confira a conexão e mude algum campo para tentar de novo." });
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+    // previewKey resume tudo que muda o preço
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [limited, previewKey]);
+
   const save = () => {
     setError(null);
-    const payload: QuotePayload = {
-      id: q.id,
-      customerId: Number(q.customerId),
-      title: q.title,
-      validUntil: q.validUntil,
-      deliveryDays: q.deliveryDays === "" ? undefined : q.deliveryDays,
-      notes: q.notes,
-      discount: q.discount,
-      partnerId: q.partnerId,
-      partnerCommissionPercent: q.partnerCommissionPercent,
-      internalNotes: q.internalNotes,
-      items: views.map(({ it: { key: _k, autoTimes: _a, open: _o, autoDesc: _d, ...it } }) => ({
-        ...it,
-        type: it.type as QuotePayload["items"][number]["type"],
-        materials: it.materials.filter((l) => l.materialId),
-      })),
-    };
     start(async () => {
-      const r = await saveQuote(payload);
+      const r = await saveQuote(buildPayload());
       if (r?.error) setError(r.error);
     });
   };
@@ -350,7 +394,7 @@ export function QuoteEditor({ initial, customers, products, materials, settings:
                 </>
               )}
               <div className="rounded-md bg-indigo-50 p-3 md:col-span-4">
-                <div className="text-xs text-indigo-700">Preço unitário · total</div>
+                <div className="text-xs text-indigo-700">Preço unitário · total{limited && previewState.busy ? " · calculando…" : ""}</div>
                 <div className="text-lg font-semibold text-indigo-900">{money(r.unitPrice)} · {money(r.totalPrice)}</div>
                 {limited ? (!it.calc && <div className="text-xs text-slate-500">Área {number(r.areaM2)} m²</div>) : <div className="text-xs text-slate-500">Custo {money(r.unitCost)} / un{it.calc ? "" : ` · área ${number(r.areaM2)} m²`}</div>}
               </div>
@@ -504,7 +548,7 @@ export function QuoteEditor({ initial, customers, products, materials, settings:
 
       <div className="flex items-center gap-3">
         <button type="button" onClick={save} disabled={pending} className="btn-primary">{pending ? "Salvando..." : "Salvar orçamento"}</button>
-        <FormError message={error} />
+        <FormError message={error ?? previewState.error ?? undefined} />
       </div>
     </div>
   );

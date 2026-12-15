@@ -71,6 +71,8 @@ const QuotePayload = z.object({
   items: z
     .array(
       z.object({
+        /** item já gravado de onde este veio (usado para o operador, ver quote-limited-server) */
+        sourceItemId: z.number().int().positive().optional(),
         productId: z.number().int().positive().nullable(),
         type: z.enum(schema.productType.enumValues),
         description: z.string().trim().min(1, "Todo item precisa de descrição."),
@@ -94,19 +96,13 @@ const QuotePayload = z.object({
 });
 export type QuotePayload = z.input<typeof QuotePayload>;
 
-export async function persistQuote(
-  payload: QuotePayload,
-  userId: number,
-  /** limites do operador de orçamento: desconto máximo (% do subtotal) */
-  opts: { maxDiscountPercent?: number } = {},
-): Promise<{ error: string } | { id: number }> {
-  const parsed = QuotePayload.safeParse(payload);
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Dados inválidos." };
-  const q = parsed.data;
+type Item = z.output<typeof QuotePayload>["items"][number];
 
+/** Calcula os itens no servidor, com os custos e configurações atuais. */
+async function priceQuoteItems(input: Item[], partnerCommissionPercent: number) {
   // Recalcula no servidor com os custos atuais dos insumos (não confia no navegador).
   const [s] = await db.select().from(schema.settings).where(eq(schema.settings.id, 1));
-  const ps = { ...toPricingSettings(s), partnerCommissionPercent: q.partnerId ? (q.partnerCommissionPercent ?? 0) : 0 };
+  const ps = { ...toPricingSettings(s), partnerCommissionPercent };
   // Itens de calculadora são refeitos aqui com as configurações atuais.
   const calcConfig = await getCalcConfigs();
   const activeMats = await db.select().from(schema.materials).where(eq(schema.materials.active, true));
@@ -116,31 +112,34 @@ export async function persistQuote(
     materials: new Map(activeMats.map((m) => [m.id, { id: m.id, name: m.name, unit: m.unit, unitCost: Number(m.unitCost) }])),
     laborHourCost: ps.laborHourCost,
   };
-  const items = q.items.map((it) => {
-    if (!it.calc) return { ...it, passThroughCost: 0, passThroughMarginPercent: 0 };
+  const items = input.map((it) => {
+    if (!it.calc) return { it: { ...it, passThroughCost: 0, passThroughMarginPercent: 0 }, derived: null };
     const d = deriveCalcItem(it.calc, ctx);
     return {
-      ...it,
-      type: it.calc.kind,
-      productId: null,
-      widthCm: 0,
-      heightCm: 0,
-      linearM: 0,
-      materials: d.materials.map((m) => ({ materialId: m.materialId, basis: m.basis, factor: m.factor })),
-      machineMinutes: d.machineMinutes,
-      laborMinutes: d.laborMinutes,
-      extraCost: d.extraCost,
-      passThroughCost: d.passThroughCost,
-      passThroughMarginPercent: d.passThroughMarginPercent,
-      fixedUnitPrice: d.fixedUnitPrice ?? 0,
+      derived: d,
+      it: {
+        ...it,
+        type: it.calc.kind,
+        productId: null,
+        widthCm: 0,
+        heightCm: 0,
+        linearM: 0,
+        materials: d.materials.map((m) => ({ materialId: m.materialId, basis: m.basis, factor: m.factor })),
+        machineMinutes: d.machineMinutes,
+        laborMinutes: d.laborMinutes,
+        extraCost: d.extraCost,
+        passThroughCost: d.passThroughCost,
+        passThroughMarginPercent: d.passThroughMarginPercent,
+        fixedUnitPrice: d.fixedUnitPrice ?? 0,
+      },
     };
   });
 
-  const ids = [...new Set(items.flatMap((i) => i.materials.map((m) => m.materialId)))];
+  const ids = [...new Set(items.flatMap(({ it }) => it.materials.map((m) => m.materialId)))];
   const mats = ids.length ? await db.select().from(schema.materials).where(inArray(schema.materials.id, ids)) : [];
   const byId = new Map(mats.map((m) => [m.id, m]));
 
-  const priced = items.map((it) => {
+  return items.map(({ it, derived }) => {
     const result = priceItem(
       {
         ...it,
@@ -151,8 +150,31 @@ export async function persistQuote(
       },
       ps,
     );
-    return { it, result };
+    return { it, derived, result };
   });
+}
+
+/** Prévia de preço: como na gravação, mas aceita item ainda sem descrição ou quantidade. */
+export async function previewItems(payload: QuotePayload) {
+  const parsed = QuotePayload.shape.items.safeParse(payload.items.map((it) => ({ ...it, description: it.description.trim() || "—", quantity: Number(it.quantity) > 0 ? it.quantity : 1 })));
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Dados inválidos." };
+  const priced = await priceQuoteItems(parsed.data, payload.partnerId ? Number(payload.partnerCommissionPercent ?? 0) : 0);
+  return {
+    items: priced.map((p, i) => (Number(payload.items[i].quantity) > 0 ? p : { ...p, result: { ...p.result, totalPrice: 0, totalCost: 0 } })),
+  };
+}
+
+export async function persistQuote(
+  payload: QuotePayload,
+  userId: number,
+  /** limites do operador de orçamento: desconto máximo (% do subtotal) */
+  opts: { maxDiscountPercent?: number } = {},
+): Promise<{ error: string } | { id: number }> {
+  const parsed = QuotePayload.safeParse(payload);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Dados inválidos." };
+  const q = parsed.data;
+
+  const priced = await priceQuoteItems(q.items, q.partnerId ? (q.partnerCommissionPercent ?? 0) : 0);
   const totals = quoteTotals(priced.map((p) => p.result), q.discount);
   if (opts.maxDiscountPercent != null && totals.discount > (totals.subtotal * opts.maxDiscountPercent) / 100 + 0.005)
     return { error: `Seu perfil pode dar até ${String(opts.maxDiscountPercent).replace(".", ",")}% de desconto. Peça a um gestor para dar mais.` };

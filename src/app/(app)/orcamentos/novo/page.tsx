@@ -11,7 +11,7 @@ export const metadata = { title: "Novo orçamento" };
 export default async function NewQuotePage({ searchParams }: PageProps<"/orcamentos/novo">) {
   const { cliente } = await searchParams;
   const user = await requireUser();
-  const [data, s] = await Promise.all([loadEditorData(), getSettings()]);
+  const [data, s] = await Promise.all([loadEditorData(!seesCosts(user.role)), getSettings()]);
   const valid = isoDatePlusDays(s.quoteValidityDays);
   return (
     <>

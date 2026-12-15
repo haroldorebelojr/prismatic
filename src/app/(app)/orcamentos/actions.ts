@@ -5,42 +5,43 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
 import { requireRole } from "@/lib/auth";
-import { canSeeQuote } from "@/lib/permissions";
+import { canSeeQuote, seesCosts } from "@/lib/permissions";
+import { quoteTotals } from "@/lib/pricing";
+import { redactPreview, type LimitedPreview } from "@/lib/quote-limited";
+import { trustedPayload } from "@/lib/quote-limited-server";
 import { cancelQuoteReceivables } from "@/lib/finance-server";
 import { approveQuoteTx } from "@/lib/quote-share";
-import { persistQuote, type QuotePayload } from "@/lib/quote-save";
+import { persistQuote, previewItems, type QuotePayload } from "@/lib/quote-save";
 
 export type { QuotePayload } from "@/lib/quote-save";
 
 export async function saveQuote(payload: QuotePayload): Promise<{ error: string } | undefined> {
   const user = await requireRole("ADMIN", "VENDAS");
   let opts = {};
-  if (user.role === "VENDAS") {
-    if (payload.id) {
-      const [cur] = await db.select().from(schema.quotes).where(eq(schema.quotes.id, payload.id));
-      if (!cur || !canSeeQuote(user, cur)) return { error: "Orçamento não encontrado." };
-      if (["APROVADO", "CANCELADO"].includes(cur.status)) return { error: "Orçamento aprovado ou cancelado só pode ser alterado por um gestor." };
-    }
-    const [s] = await db.select().from(schema.settings);
-    const minMargin = Number(s.marginPercent);
-    // operador não mexe em margem nem na comissão do parceiro
-    let partnerPct = 0;
-    if (payload.partnerId) {
-      const [p] = await db.select({ pct: schema.partners.commissionPercent }).from(schema.partners).where(eq(schema.partners.id, payload.partnerId));
-      partnerPct = Number(p?.pct ?? 0);
-    }
-    payload = {
-      ...payload,
-      partnerCommissionPercent: partnerPct,
-      items: payload.items.map((it) => ({ ...it, marginPercent: Math.max(Number(it.marginPercent) || 0, minMargin) })),
-    };
-    opts = { maxDiscountPercent: Number(s.operatorMaxDiscountPercent) };
+  if (!seesCosts(user.role)) {
+    // custos, tempos, margem e comissão vêm do servidor, nunca do navegador do operador
+    const t = await trustedPayload(user, payload);
+    if ("error" in t) return t;
+    payload = t.payload;
+    opts = { maxDiscountPercent: t.maxDiscountPercent };
   }
   const r = await persistQuote(payload, user.id, opts);
   if ("error" in r) return r;
   const quoteId = r.id;
   revalidatePath("/orcamentos");
   redirect(`/orcamentos/${quoteId}`);
+}
+
+/** Preços da tela do operador: calculados aqui e devolvidos sem nenhum custo. */
+export async function previewQuote(payload: QuotePayload): Promise<{ error: string } | LimitedPreview> {
+  const user = await requireRole("ADMIN", "VENDAS");
+  if (!payload.items.length) return { items: [], subtotal: 0, total: 0 };
+  const t = await trustedPayload(user, payload);
+  if ("error" in t) return t;
+  const r = await previewItems(t.payload);
+  if ("error" in r) return { error: r.error ?? "Dados inválidos." };
+  const { subtotal, total } = quoteTotals(r.items.map((p) => p.result), Number(payload.discount) || 0);
+  return { items: r.items.map((p) => redactPreview(p.result, p.it.calc?.kind ?? null, p.derived)), subtotal, total };
 }
 
 const STATUSES = schema.quoteStatus.enumValues;

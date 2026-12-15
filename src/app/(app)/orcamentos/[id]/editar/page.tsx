@@ -16,9 +16,12 @@ export default async function EditQuotePage({ params }: PageProps<"/orcamentos/[
   const user = await requireUser();
   if (!q || !canSeeQuote(user, q)) notFound();
   if (user.role === "VENDAS" && ["APROVADO", "CANCELADO"].includes(q.status)) redirect(`/orcamentos/${q.id}`);
+  const limited = !seesCosts(user.role);
+  /** valor que o operador não pode receber */
+  const hide = (v: unknown) => (limited ? 0 : Number(v));
   const [items, data] = await Promise.all([
     db.select().from(schema.quoteItems).where(eq(schema.quoteItems.quoteId, q.id)).orderBy(asc(schema.quoteItems.position)),
-    loadEditorData(),
+    loadEditorData(limited),
   ]);
   const s = await getSettings();
   return (
@@ -26,8 +29,8 @@ export default async function EditQuotePage({ params }: PageProps<"/orcamentos/[
       <PageHeader title={`Editar orçamento nº ${q.number}`} subtitle="Ao salvar, os preços são recalculados com os custos atuais dos insumos." />
       <QuoteEditor
         {...data}
-        limited={!seesCosts(user.role)}
-        maxDiscountPercent={seesCosts(user.role) ? null : Number(s.operatorMaxDiscountPercent)}
+        limited={limited}
+        maxDiscountPercent={!limited ? null : Number(s.operatorMaxDiscountPercent)}
         initial={{
           id: q.id,
           customerId: q.customerId,
@@ -37,10 +40,11 @@ export default async function EditQuotePage({ params }: PageProps<"/orcamentos/[
           notes: q.notes ?? "",
           discount: Number(q.discount),
           partnerId: q.partnerId,
-          partnerCommissionPercent: Number(q.partnerCommissionPercent),
+          partnerCommissionPercent: hide(q.partnerCommissionPercent),
           internalNotes: q.internalNotes ?? "",
           items: items.map((it) => ({
             key: `db${it.id}`,
+            sourceItemId: it.id,
             productId: it.productId,
             type: it.type,
             description: it.description,
@@ -48,16 +52,16 @@ export default async function EditQuotePage({ params }: PageProps<"/orcamentos/[
             widthCm: Number(it.widthCm),
             heightCm: Number(it.heightCm),
             linearM: Number(it.linearM),
-            machineMinutes: Number(it.machineMinutes),
-            laborMinutes: Number(it.laborMinutes),
-            extraCost: Number(it.extraCost),
-            marginPercent: Number(it.marginPercent),
-            materials: it.materials.map((m) => ({ materialId: m.materialId, basis: m.basis, factor: m.factor })),
+            machineMinutes: hide(it.machineMinutes),
+            laborMinutes: hide(it.laborMinutes),
+            extraCost: hide(it.extraCost),
+            marginPercent: hide(it.marginPercent),
+            materials: limited ? [] : it.materials.map((m) => ({ materialId: m.materialId, basis: m.basis, factor: m.factor })),
             autoTimes: false,
             open: false,
             calc: it.calc ?? null,
-            passThroughCost: Number(it.passThroughCost),
-            passThroughMarginPercent: Number(it.passThroughMarginPercent),
+            passThroughCost: hide(it.passThroughCost),
+            passThroughMarginPercent: hide(it.passThroughMarginPercent),
             autoDesc: false,
           })),
         }}
