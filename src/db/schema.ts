@@ -37,6 +37,8 @@ export const settings = pgTable("settings", {
   companyDocument: varchar("company_document", { length: 30 }),
   companyPhone: varchar("company_phone", { length: 40 }),
   companyEmail: varchar("company_email", { length: 160 }),
+  /** Chave PIX da empresa (vai nas mensagens de cobrança). */
+  companyPixKey: varchar("company_pix_key", { length: 120 }),
   companyAddress: text("company_address"),
   companyZip: varchar("company_zip", { length: 9 }),
   companyStateRegistration: varchar("company_state_registration", { length: 20 }),

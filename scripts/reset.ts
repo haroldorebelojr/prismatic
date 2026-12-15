@@ -5,6 +5,8 @@
  *   npm run db:reset-limpo -- --tudo  → apaga também insumos e modelos de produto.
  * Pede confirmação digitando APAGAR (ou use --sim para pular).
  */
+import { rm } from "node:fs/promises";
+import path from "node:path";
 import readline from "node:readline/promises";
 import { sql } from "drizzle-orm";
 import { db } from "../src/db";
@@ -14,7 +16,7 @@ async function main() {
   if (!process.argv.includes("--sim")) {
     const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
     const answer = await rl.question(
-      `Isso vai apagar clientes, orçamentos, fornecedores, compras, ordens de produção, financeiro, equipe e agenda${all ? ", insumos e produtos" : " e zerar o estoque"}. Digite APAGAR para confirmar: `,
+      `Isso vai apagar clientes, orçamentos (e anexos), parceiros, histórico da IA, fornecedores, compras, ordens de produção, financeiro, equipe e agenda${all ? ", insumos e produtos" : " e zerar o estoque"}. Digite APAGAR para confirmar: `,
     );
     rl.close();
     if (answer.trim() !== "APAGAR") {
@@ -25,7 +27,11 @@ async function main() {
   await db.execute(sql`TRUNCATE financial_payments, financial_entries, time_entries, deliveries, employees RESTART IDENTITY CASCADE`);
   await db.execute(sql`UPDATE financial_accounts SET opening_balance = 0`);
   await db.execute(sql`TRUNCATE stock_movements, production_order_items, production_orders, purchase_order_items, purchase_orders RESTART IDENTITY CASCADE`);
-  await db.execute(sql`TRUNCATE quote_items, quotes, customers RESTART IDENTITY CASCADE`);
+  // anexos: apaga os arquivos da pasta e os registros
+  const files = await db.execute<{ stored_name: string }>(sql`SELECT stored_name FROM quote_attachments`);
+  for (const f of files.rows) await rm(path.join(process.env.UPLOAD_DIR || path.join(process.cwd(), "uploads"), f.stored_name), { force: true });
+  await db.execute(sql`TRUNCATE quote_attachments, quote_items, quotes, customers, partners RESTART IDENTITY CASCADE`);
+  await db.execute(sql`TRUNCATE agent_runs, ai_conversations RESTART IDENTITY CASCADE`);
   // DELETE (e não TRUNCATE ... CASCADE): materials aponta para suppliers e não pode ser apagada junto
   await db.execute(sql`UPDATE materials SET supplier_id = NULL`);
   await db.execute(sql`DELETE FROM suppliers`);

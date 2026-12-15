@@ -1,0 +1,1 @@
+ALTER TABLE "settings" ADD COLUMN "company_pix_key" varchar(120);

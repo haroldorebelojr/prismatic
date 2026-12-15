@@ -45,7 +45,7 @@ Quando estiver tudo certo, com o sistema rodando, abra outro terminal na pasta e
 docker compose exec app npx tsx scripts/reset.ts
 ```
 
-Digite `APAGAR` para confirmar. Isso apaga clientes, orçamentos, fornecedores, pedidos de compra e ordens de produção de teste, zera o estoque e o histórico de movimentos, **mantendo** usuários, configurações, insumos e produtos. Para apagar também insumos e produtos, acrescente `--tudo` no fim do comando. A simulação não volta a ser criada depois disso.
+Digite `APAGAR` para confirmar. Isso apaga clientes, orçamentos (e anexos), parceiros, histórico da IA, fornecedores, pedidos de compra e ordens de produção de teste, zera o estoque e o histórico de movimentos, **mantendo** usuários, configurações, insumos e produtos. Para apagar também insumos e produtos, acrescente `--tudo` no fim do comando. A simulação não volta a ser criada depois disso.
 
 ### Trocar a senha do administrador
 
@@ -87,6 +87,19 @@ No orçamento dá para abrir a composição de cada item e ajustar insumos, temp
 - **Entregas**: agenda de entregas, instalações, retiradas e visitas, com equipe, veículo, link do Maps (e rota do dia), aviso por WhatsApp e comprovante para assinar. Concluir uma entrega/instalação leva a ordem de produção para "Entregue".
 - **Equipe**: custo real da hora (salário + encargos ÷ horas do mês), apontamento de horas por ordem (mostra se passou do orçado) e botão que lança a folha do mês em Contas a pagar.
 - **Fiscal**: CPF/CNPJ conferido, CEP e inscrições do cliente, NCM/CFOP ou código de serviço no produto (com sugestão por tipo, a confirmar com o contador), regime tributário da empresa. O orçamento aprovado avisa o que falta para emitir a nota. A emissão em si ainda não está ligada.
+
+## Agentes de IA, parceiros, anexos e e-mail (etapa 4)
+
+- **Ligar a IA**: crie uma chave em [console.anthropic.com](https://console.anthropic.com) (API Keys) e coloque no arquivo `.env` da pasta, ao lado do `docker-compose.yml`: `ANTHROPIC_API_KEY=sua-chave`. Depois `docker compose up -d`. A chave fica só no servidor, nunca no banco. Em Configurações → Agentes de IA você escolhe o modelo, o limite de gasto por mês (US$) e vê o custo de cada uso.
+- **Assistente**: pergunte em português ("quem está devendo?", "o que instalo amanhã?"). Só consulta, não altera nada.
+- **Orçamento com IA** (Orçamentos → ✨): cole a mensagem do cliente e, se tiver, o desenho/foto/PDF. Sai um rascunho com letra caixa, instalação, neon, locação etc., premissas e perguntas ao cliente nas anotações internas, e os arquivos anexados.
+- **Agente de compras** (Compras → ✨): prioridades, pedidos por fornecedor e a mensagem de WhatsApp. O pedido só é criado (como rascunho) quando você clica.
+- **Cobrança com IA** (Financeiro → ✨): uma mensagem por cliente com títulos vencidos, no tom certo para o atraso. Você envia pelo WhatsApp.
+- **Resumo do dia**: botão no topo do Painel.
+- **Anexos**: desenhos, plantas e fotos do cliente no orçamento aparecem também na ordem de produção e na ficha da oficina. Ficam na pasta `uploads` (volume `uploads` no Docker: inclua no backup).
+- **Parceiros** (cerimonialistas, arquitetos...): escolha em "Indicado por" no orçamento. O % entra no preço e, a cada pagamento do cliente, nasce a conta a pagar da comissão proporcional.
+- **Novos itens**: locação de equipamento (diárias, montagem/frete, caução), serviço terceirizado (custo do terceiro + margem; vira conta a pagar ao aprovar) e corte a laser para terceiros (tempo de máquina, chapa opcional).
+- **Enviar por e-mail**: o botão no orçamento monta o e-mail com o modelo de Configurações e um link público onde o cliente vê e aprova. Sem `SMTP_*` no `.env`, ele abre o rascunho pronto no Gmail. Com Gmail como servidor de saída: `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_USER=seu e-mail`, `SMTP_PASS=` uma senha de app do Google. `PUBLIC_URL` deve ser o endereço do sistema (na VPS, o domínio com https).
 
 ## Para desenvolvedores
 

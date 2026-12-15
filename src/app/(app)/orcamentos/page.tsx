@@ -24,7 +24,7 @@ export default async function QuotesPage({ searchParams }: PageProps<"/orcamento
 
   return (
     <>
-      <PageHeader title="Orçamentos" subtitle={`${rows.length} orçamento(s)`} actions={<LinkButton href="/orcamentos/novo">Novo orçamento</LinkButton>} />
+      <PageHeader title="Orçamentos" subtitle={`${rows.length} orçamento(s)`} actions={<><Link href="/orcamentos/ia" className="btn-secondary">✨ Orçamento com IA</Link><LinkButton href="/orcamentos/novo">Novo orçamento</LinkButton></>} />
       <form className="mb-4 flex flex-wrap gap-2">
         <input name="q" defaultValue={term} placeholder="Buscar por cliente ou título" className="input max-w-xs" />
         <select name="status" defaultValue={status} className="input max-w-[12rem]">

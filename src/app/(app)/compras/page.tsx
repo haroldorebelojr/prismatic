@@ -23,7 +23,7 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/compra
       <PageHeader
         title="Compras"
         subtitle="Pedidos aos fornecedores. Ao receber, o insumo entra no estoque e o custo é atualizado."
-        actions={<><LinkButton href="/compras/sugestao">Sugestão de compra</LinkButton><Link href="/compras/novo" className="btn-secondary">Novo pedido</Link></>}
+        actions={<><Link href="/compras/ia" className="btn-secondary">✨ Agente de compras</Link><LinkButton href="/compras/sugestao">Sugestão de compra</LinkButton><Link href="/compras/novo" className="btn-secondary">Novo pedido</Link></>}
       />
       <div className="mb-4 flex flex-wrap gap-2 text-sm">
         {["", "RASCUNHO", "ENVIADO", "PARCIAL", "RECEBIDO", "CANCELADO"].map((s) => (

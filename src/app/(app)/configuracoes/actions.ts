@@ -25,6 +25,7 @@ export async function saveSettings(_prev: { ok?: boolean; error?: string } | und
       companyDocument: t("companyDocument"),
       companyPhone: t("companyPhone"),
       companyEmail: t("companyEmail"),
+      companyPixKey: t("companyPixKey"),
       companyAddress: t("companyAddress"),
       companyZip: t("companyZip"),
       companyStateRegistration: t("companyStateRegistration"),

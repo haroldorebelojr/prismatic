@@ -27,7 +27,7 @@ export default async function FinancePage() {
   const next = rows.filter((e) => e.dueDate <= in30).sort((a, b) => a.dueDate.localeCompare(b.dueDate)).slice(0, 12);
   return (
     <>
-      <PageHeader title="Financeiro" actions={<><LinkButton href="/financeiro/novo?tipo=PAGAR">Nova despesa</LinkButton><Link href="/financeiro/novo?tipo=RECEBER" className="btn-secondary">Nova receita</Link></>} />
+      <PageHeader title="Financeiro" actions={<><Link href="/financeiro/cobranca" className="btn-secondary">✨ Cobrança com IA</Link><LinkButton href="/financeiro/novo?tipo=PAGAR">Nova despesa</LinkButton><Link href="/financeiro/novo?tipo=RECEBER" className="btn-secondary">Nova receita</Link></>} />
       <FinanceTabs active="resumo" />
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {cards.map((c) => (

@@ -5,6 +5,7 @@ import { LinkButton, PageHeader, StatusBadge } from "@/components/ui";
 import { dateBR, money, number, todayISO, UNIT_LABEL } from "@/lib/format";
 import { inArray, notInArray } from "drizzle-orm";
 import { accountBalances } from "@/lib/finance-server";
+import { DailySummary } from "@/components/daily-summary";
 
 export const metadata = { title: "Painel" };
 
@@ -86,6 +87,7 @@ export default async function Dashboard() {
   return (
     <>
       <PageHeader title="Painel" actions={<LinkButton href="/orcamentos/novo">Novo orçamento</LinkButton>} />
+      <DailySummary />
       <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {cards.map((c) => (
           <div key={c.label} className="card p-5">

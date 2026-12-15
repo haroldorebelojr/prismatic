@@ -1,16 +1,19 @@
 /** Agente de orçamento: lê o pedido do cliente e monta um rascunho com as calculadoras do sistema. */
 import "server-only";
+import type Anthropic from "@anthropic-ai/sdk";
 import { asc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { getCalcConfigs } from "@/lib/calc-config-server";
 import { LETTER_PART_LABEL } from "@/lib/calc-config";
 import { todayISO } from "@/lib/format";
-import { defaultInstallInput, defaultLetterInput } from "@/lib/item-calc";
+import { defaultCutServiceInput, defaultInstallInput, defaultLetterInput, defaultOutsourcedInput, defaultRentalInput } from "@/lib/item-calc";
 import { itemFromProduct, type ProductRow } from "@/lib/quote-build";
 import { persistQuote, type QuotePayload } from "@/lib/quote-save";
 import { toPricingSettings } from "@/lib/settings";
 import { buscarClientes, buscarInsumos } from "./data-tools";
 import { runAgent, tool } from "./run";
+
+type AgentContent = Anthropic.Beta.Messages.BetaContentBlockParam;
 
 const num = { type: "number" };
 const nnum = { type: ["number", "null"] };
@@ -54,6 +57,18 @@ const INSTALL = {
   additionalProperties: false,
 };
 
+const SERVICE = {
+  type: ["object", "null"],
+  description: "Para LOCACAO, TERCEIRIZADO e CORTE_TERCEIROS",
+  properties: {
+    nome: { type: "string", description: "equipamento alugado ou serviço terceirizado" },
+    dias: nnum,
+    metros_corte: nnum,
+  },
+  required: ["nome", "dias", "metros_corte"],
+  additionalProperties: false,
+};
+
 export const QUOTE_DRAFT_SCHEMA = {
   type: "object",
   properties: {
@@ -65,12 +80,13 @@ export const QUOTE_DRAFT_SCHEMA = {
     },
     titulo: { type: "string" },
     prazo_dias: nint,
+    parceiro_id: nint,
     itens: {
       type: "array",
       items: {
         type: "object",
         properties: {
-          tipo: { type: "string", enum: ["PRODUTO", "LETRA_CAIXA", "INSTALACAO"] },
+          tipo: { type: "string", enum: ["PRODUTO", "LETRA_CAIXA", "INSTALACAO", "LOCACAO", "TERCEIRIZADO", "CORTE_TERCEIROS"] },
           descricao: { type: "string" },
           quantidade: num,
           produto_id: nint,
@@ -79,15 +95,16 @@ export const QUOTE_DRAFT_SCHEMA = {
           metros_lineares: nnum,
           letra: LETTER,
           instalacao: INSTALL,
+          servico: SERVICE,
         },
-        required: ["tipo", "descricao", "quantidade", "produto_id", "largura_cm", "altura_cm", "metros_lineares", "letra", "instalacao"],
+        required: ["tipo", "descricao", "quantidade", "produto_id", "largura_cm", "altura_cm", "metros_lineares", "letra", "instalacao", "servico"],
         additionalProperties: false,
       },
     },
     perguntas_ao_cliente: { type: "array", items: { type: "string" } },
     premissas: { type: "array", items: { type: "string" } },
   },
-  required: ["cliente", "titulo", "prazo_dias", "itens", "perguntas_ao_cliente", "premissas"],
+  required: ["cliente", "titulo", "prazo_dias", "parceiro_id", "itens", "perguntas_ao_cliente", "premissas"],
   additionalProperties: false,
 };
 
@@ -95,8 +112,9 @@ export type QuoteDraft = {
   cliente: { id: number | null; nome: string; telefone: string | null; email: string | null; cidade: string | null };
   titulo: string;
   prazo_dias: number | null;
+  parceiro_id: number | null;
   itens: {
-    tipo: "PRODUTO" | "LETRA_CAIXA" | "INSTALACAO";
+    tipo: "PRODUTO" | "LETRA_CAIXA" | "INSTALACAO" | "LOCACAO" | "TERCEIRIZADO" | "CORTE_TERCEIROS";
     descricao: string;
     quantidade: number;
     produto_id: number | null;
@@ -105,6 +123,7 @@ export type QuoteDraft = {
     metros_lineares: number | null;
     letra: { texto: string; altura_cm: number; fonte_indice: number; profundidade_cm: number; iluminacao: "FRONTAL" | "BACKLIGHT" | "FRONTAL_LATERAL" | "SEM_LUZ"; fabricacao: "LASER" | "IMPRESSAO_3D"; pintar_lateral: boolean; frente_insumo_id: number | null; fundo_insumo_id: number | null; lateral_insumo_id: number | null } | null;
     instalacao: { distancia_km: number; altura_m: number; posicao_indice: number; superficie_indice: number; pecas: number; area_m2: number; risco: "BAIXO" | "MEDIO" | "ALTO" | "CRITICO"; horario: "COMERCIAL" | "NOTURNO" | "DOMINGO"; equipe: number; equipamento_indice: number; dias_equipamento: number; eletrica_m: number } | null;
+    servico: { nome: string; dias: number | null; metros_corte: number | null } | null;
   }[];
   perguntas_ao_cliente: string[];
   premissas: string[];
@@ -115,6 +134,13 @@ const listarModelos = tool(
   "Modelos de produto cadastrados (placa de acrílico, neon, adesivo...). Use produto_id de um destes para itens do tipo PRODUTO.",
   {},
   async () => (await db.select().from(schema.products).where(eq(schema.products.active, true)).orderBy(asc(schema.products.name))).map((p) => ({ produto_id: p.id, nome: p.name, tipo: p.type, descricao: p.description, mede_por: Number(p.machineMinutesPerM) || Number(p.laborMinutesPerM) ? "metros lineares e/ou área" : "área (largura × altura)" })),
+);
+
+const listarParceiros = tool(
+  "listar_parceiros",
+  "Parceiros que indicam clientes (cerimonialistas, arquitetos...). Use quando o pedido disser que veio por indicação de alguém.",
+  {},
+  async () => (await db.select().from(schema.partners).where(eq(schema.partners.active, true)).orderBy(asc(schema.partners.name))).map((p) => ({ parceiro_id: p.id, nome: p.name, tipo: p.kind, comissao_percentual: Number(p.commissionPercent) })),
 );
 
 const opcoesCalculadoras = tool(
@@ -157,23 +183,45 @@ Passos:
    - Letra caixa → tipo LETRA_CAIXA com o objeto "letra" (texto exato das letras, altura em cm, fonte pelo índice, profundidade 5 a 10 cm se não informada, iluminação). Se o cliente falar em impressão 3D ou PETG, fabricacao IMPRESSAO_3D.
    - Instalação (se o cliente pedir para instalar, ou se é fachada/letreiro externo) → item separado tipo INSTALACAO com o objeto "instalacao". Estime peças e área pelo que vai ser instalado. Altura acima de 4 m pede plataforma ou andaime; ajuste o risco conforme a altura e o local.
    - Placas, neon, adesivos e outros → tipo PRODUTO com produto_id de um modelo parecido e as medidas em cm (largura_cm, altura_cm) e/ou metros_lineares (neon).
+   - Aluguel de equipamento (letreiro neon para festa, painel, totem por alguns dias) → tipo LOCACAO com "servico" (nome do equipamento e dias). O preço da diária é definido pelo dono: anote em premissas que falta conferir a diária.
+   - Serviço feito por outra empresa (montagem terceirizada, pintura, solda, serralheria) → tipo TERCEIRIZADO com "servico".nome. O custo do terceiro é preenchido pelo dono: anote em premissas.
+   - Corte a laser de material de outra empresa ou cliente (só o serviço de corte) → tipo CORTE_TERCEIROS com "servico".metros_corte estimado.
    - Campos que não se aplicam ao tipo ficam null.
+   - Se o pedido trouxer desenho, foto ou planta, use as medidas e o texto que aparecem neles.
 3. Quando faltar informação, assuma um valor comum e razoável, anote em "premissas" (ex.: "Altura das letras: 40 cm (não informada)") e coloque a pergunta correspondente em "perguntas_ao_cliente".
-4. Título curto do orçamento (ex.: "Fachada Café Aurora: letra caixa + instalação"). prazo_dias = prazo de produção em dias úteis se o cliente pediu, senão null.
+4. Se o pedido disser que o cliente veio por indicação (cerimonialista, arquiteto, decorador...), chame listar_parceiros e preencha parceiro_id; senão null.
+5. Título curto do orçamento (ex.: "Fachada Café Aurora: letra caixa + instalação"). prazo_dias = prazo de produção em dias úteis se o cliente pediu, senão null.
 
 Não invente preços: o sistema calcula. Responda só com o JSON pedido.`;
 }
 
+type Attachment = { name: string; mime: string; data: Buffer };
+
+const IMAGE_MIME = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+/** Imagens e PDFs que o modelo consegue ler (o resto só vai anexado ao orçamento). */
+export function readableByModel(a: { mime: string; size: number }) {
+  if (IMAGE_MIME.includes(a.mime)) return a.size <= 5 * 1024 * 1024;
+  if (a.mime === "application/pdf") return a.size <= 20 * 1024 * 1024;
+  return false;
+}
+
 /** Roda o agente e grava o rascunho. Devolve o id do orçamento criado. */
-export async function draftQuoteFromRequest(request: string, userId: number) {
+export async function draftQuoteFromRequest(request: string, userId: number, files: Attachment[] = []) {
+  const blocks: AgentContent[] = [];
+  for (const f of files.filter((f) => readableByModel({ mime: f.mime, size: f.data.length }))) {
+    const data = f.data.toString("base64");
+    if (f.mime === "application/pdf") blocks.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data }, title: f.name });
+    else blocks.push({ type: "image", source: { type: "base64", media_type: f.mime as "image/png", data } });
+  }
+  const text = `Pedido do cliente:\n\n${request || "(sem texto: use os arquivos anexos)"}${files.length ? `\n\nArquivos enviados pelo cliente: ${files.map((f) => f.name).join(", ")}` : ""}`;
   const r = await runAgent({
     agent: "ORCAMENTO",
     system: system(todayISO()),
-    messages: [{ role: "user", content: `Pedido do cliente:\n\n${request}` }],
-    tools: [opcoesCalculadoras, listarModelos, buscarClientes, buscarInsumos],
+    messages: [{ role: "user", content: [...blocks, { type: "text", text }] }],
+    tools: [opcoesCalculadoras, listarModelos, buscarClientes, buscarInsumos, listarParceiros],
     format: QUOTE_DRAFT_SCHEMA,
     effort: "high",
-    input: request,
+    input: request + (files.length ? `\n[anexos: ${files.map((f) => f.name).join(", ")}]` : ""),
     userId,
     maxSteps: 10,
   });
@@ -227,6 +275,15 @@ export async function saveDraft(d: QuoteDraft, userId: number) {
         ...base, productId: null, type: "INSTALACAO",
         calc: { kind: "INSTALACAO", input: { ...def, distanceKm: pos(i.distancia_km), heightM: pos(i.altura_m), positionIndex: clampIdx(i.posicao_indice, install.positions.length), surfaceIndex: clampIdx(i.superficie_indice, install.surfaces.length), pieces: pos(i.pecas) || 1, areaM2: pos(i.area_m2), risk: i.risco, schedule: i.horario, team: Math.max(1, Math.round(i.equipe || 2)), equipmentIndex: clampIdx(i.equipamento_indice, install.equipment.length), equipmentDays: pos(i.dias_equipamento) || (i.equipamento_indice ? 1 : 0), electricalM: pos(i.eletrica_m), fees: 0 } },
       });
+    } else if (it.tipo === "LOCACAO") {
+      const input = { ...defaultRentalInput(), equipment: it.servico?.nome ?? it.descricao, days: pos(it.servico?.dias) || 1 };
+      items.push({ ...base, productId: null, type: "LOCACAO", calc: { kind: "LOCACAO", input }, description: `${base.description} (conferir diária)` });
+    } else if (it.tipo === "TERCEIRIZADO") {
+      const input = { ...defaultOutsourcedInput(), service: it.servico?.nome ?? it.descricao };
+      items.push({ ...base, productId: null, type: "TERCEIRIZADO", calc: { kind: "TERCEIRIZADO", input }, description: `${base.description} (preencher custo do terceiro)` });
+    } else if (it.tipo === "CORTE_TERCEIROS") {
+      const input = { ...defaultCutServiceInput(), cutMeters: pos(it.servico?.metros_corte) };
+      items.push({ ...base, productId: null, type: "CORTE_TERCEIROS", calc: { kind: "CORTE_TERCEIROS", input } });
     } else {
       const p = it.produto_id ? prodById.get(it.produto_id) : undefined;
       const dims = { quantity: base.quantity, widthCm: pos(it.largura_cm), heightCm: pos(it.altura_cm), linearM: pos(it.metros_lineares) };
@@ -244,5 +301,19 @@ export async function saveDraft(d: QuoteDraft, userId: number) {
     d.premissas.length ? `Premissas do rascunho (IA):\n${d.premissas.map((p) => `- ${p}`).join("\n")}` : "",
     d.perguntas_ao_cliente.length ? `Perguntar ao cliente:\n${d.perguntas_ao_cliente.map((p) => `- ${p}`).join("\n")}` : "",
   ].filter(Boolean).join("\n\n");
-  return persistQuote({ customerId, title: d.titulo.slice(0, 200), deliveryDays: d.prazo_dias ?? undefined, internalNotes: notes, discount: 0, items, validUntil: "" }, userId);
+  const [partner] = d.parceiro_id ? await db.select().from(schema.partners).where(eq(schema.partners.id, d.parceiro_id)) : [];
+  return persistQuote(
+    {
+      customerId,
+      title: d.titulo.slice(0, 200),
+      deliveryDays: d.prazo_dias ?? undefined,
+      internalNotes: notes,
+      discount: 0,
+      items,
+      validUntil: "",
+      partnerId: partner?.id ?? null,
+      partnerCommissionPercent: partner ? Number(partner.commissionPercent) : 0,
+    },
+    userId,
+  );
 }

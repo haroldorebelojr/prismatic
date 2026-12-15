@@ -64,6 +64,13 @@
       "when": 1797303173437,
       "tag": "0008_etapa4_ia_parceiros_anexos",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797304062167,
+      "tag": "0009_pix_empresa",
+      "breakpoints": true
     }
   ]
 }

@@ -435,6 +435,28 @@ export async function seedStage3() {
   console.log(`✓ Simulação da etapa 3: ${emps.length} funcionários, financeiro, horas e agenda`);
 }
 
+/** Etapa 4: parceiros de demonstração e um orçamento indicado. */
+export async function seedStage4() {
+  const [cfg] = await db.select({ demoCleared: settings.demoCleared }).from(settings);
+  if (cfg?.demoCleared) return;
+  const [{ count }] = await db.select({ count: sql<number>`count(*)::int` }).from(schema.partners);
+  if (count > 0) return;
+  const [{ quotesN }] = await db.select({ quotesN: sql<number>`count(*)::int` }).from(quotes);
+  if (!quotesN) return;
+  const [ana] = await db
+    .insert(schema.partners)
+    .values([
+      { name: "Ana Paula Eventos", kind: "Cerimonialista", phone: "(19) 99777-1010", email: "ana@exemplo.com", pixKey: "ana@exemplo.com", commissionPercent: "10" },
+      { name: "Studio Arq Linha", kind: "Arquiteto(a)", phone: "(19) 99777-2020", commissionPercent: "8" },
+    ])
+    .returning({ id: schema.partners.id });
+  // o primeiro rascunho passa a ser indicação da cerimonialista
+  const [draft] = await db.select({ id: quotes.id }).from(quotes).where(eq(quotes.status, "RASCUNHO")).limit(1);
+  if (draft) await db.update(quotes).set({ partnerId: ana.id, partnerCommissionPercent: "10" }).where(eq(quotes.id, draft.id));
+  await db.update(settings).set({ companyPixKey: "financeiro@prismatic.local" }).where(and(eq(settings.id, 1), sql`${settings.companyPixKey} is null`));
+  console.log("✓ Simulação da etapa 4: 2 parceiros");
+}
+
 async function main() {
   await ensureBase();
   await ensureCatalog();
@@ -442,6 +464,7 @@ async function main() {
     await seedDemo();
     await seedOperations();
     await seedStage3();
+    await seedStage4();
   }
   process.exit(0);
 }

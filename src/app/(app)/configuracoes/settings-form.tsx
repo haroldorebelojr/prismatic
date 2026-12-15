@@ -19,6 +19,7 @@ export function SettingsForm({ s }: { s: S }) {
         <Field label="CNPJ" className="md:col-span-2"><input name="companyDocument" defaultValue={v("companyDocument")} className="input" /></Field>
         <Field label="Telefone" className="md:col-span-2"><input name="companyPhone" defaultValue={v("companyPhone")} className="input" /></Field>
         <Field label="E-mail" className="md:col-span-2"><input name="companyEmail" defaultValue={v("companyEmail")} className="input" /></Field>
+        <Field label="Chave PIX" className="md:col-span-2" hint="Vai nas mensagens de cobrança"><input name="companyPixKey" defaultValue={v("companyPixKey")} className="input" /></Field>
         <Field label="Endereço" className="md:col-span-4"><input name="companyAddress" defaultValue={v("companyAddress")} className="input" /></Field>
         <Field label="CEP" className="md:col-span-2"><input name="companyZip" defaultValue={v("companyZip")} className="input" /></Field>
         <Field label="Regime tributário" className="md:col-span-2">

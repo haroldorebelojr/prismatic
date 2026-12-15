@@ -29,8 +29,23 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123}
       # true = cria clientes e orçamentos de simulação na primeira vez
       SEED_DEMO: ${SEED_DEMO:-true}
+      # Agentes de IA: chave da API da Anthropic (console.anthropic.com). Vazio = IA desligada.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # Endereço público do sistema, usado no link do orçamento enviado ao cliente
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
+      # E-mail de saída (opcional). Sem isso, o botão abre o rascunho no Gmail.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      # Desenhos e fotos anexados aos orçamentos
+      UPLOAD_DIR: /app/uploads
+    volumes:
+      - uploads:/app/uploads
     ports:
       - "${APP_PORT:-3000}:3000"
 
 volumes:
   dbdata:
+  uploads:
