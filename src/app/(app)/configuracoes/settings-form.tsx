@@ -3,6 +3,7 @@
 import { useFormAction } from "@/components/use-form-action";
 import { Field, FormError } from "@/components/ui";
 import { saveSettings } from "./actions";
+import { TAX_REGIME_LABEL } from "@/lib/fiscal";
 
 type S = Record<string, unknown>;
 
@@ -18,7 +19,14 @@ export function SettingsForm({ s }: { s: S }) {
         <Field label="CNPJ" className="md:col-span-2"><input name="companyDocument" defaultValue={v("companyDocument")} className="input" /></Field>
         <Field label="Telefone" className="md:col-span-2"><input name="companyPhone" defaultValue={v("companyPhone")} className="input" /></Field>
         <Field label="E-mail" className="md:col-span-2"><input name="companyEmail" defaultValue={v("companyEmail")} className="input" /></Field>
-        <Field label="Endereço" className="md:col-span-6"><input name="companyAddress" defaultValue={v("companyAddress")} className="input" /></Field>
+        <Field label="Endereço" className="md:col-span-4"><input name="companyAddress" defaultValue={v("companyAddress")} className="input" /></Field>
+        <Field label="CEP" className="md:col-span-2"><input name="companyZip" defaultValue={v("companyZip")} className="input" /></Field>
+        <Field label="Regime tributário" className="md:col-span-2">
+          <select name="taxRegime" defaultValue={v("taxRegime") || "SIMPLES"} className="input">{Object.entries(TAX_REGIME_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+        </Field>
+        <Field label="Inscrição estadual" className="md:col-span-2"><input name="companyStateRegistration" defaultValue={v("companyStateRegistration")} className="input" /></Field>
+        <Field label="Inscrição municipal" className="md:col-span-2"><input name="companyMunicipalRegistration" defaultValue={v("companyMunicipalRegistration")} className="input" /></Field>
+        <p className="text-xs text-slate-500 md:col-span-6">O endereço também é o ponto de partida da rota do dia em Entregas. Regime e inscrições serão usados na emissão de nota fiscal.</p>
       </div>
       <div className="card grid gap-4 p-6 md:grid-cols-3">
         <h2 className="font-semibold md:col-span-3">Custos e formação de preço</h2>
@@ -35,6 +43,7 @@ export function SettingsForm({ s }: { s: S }) {
       <div className="card grid gap-4 p-6 md:grid-cols-6">
         <h2 className="font-semibold md:col-span-6">Orçamentos</h2>
         <Field label="Validade (dias)" className="md:col-span-2"><input name="quoteValidityDays" inputMode="numeric" defaultValue={v("quoteValidityDays")} className="input" /></Field>
+        <Field label="Entrada na aprovação (%)" className="md:col-span-2" hint="Vira uma conta a receber na data da aprovação; o resto vence na entrega. 0 = tudo na entrega, 100 = tudo na aprovação."><input name="downPaymentPercent" inputMode="decimal" defaultValue={v("downPaymentPercent") || "50"} className="input" /></Field>
         <Field label="Condições comerciais (rodapé do orçamento)" className="md:col-span-6"><textarea name="quoteTerms" rows={4} defaultValue={v("quoteTerms")} className="input" /></Field>
       </div>
       <div className="card grid gap-4 p-6 md:grid-cols-6">

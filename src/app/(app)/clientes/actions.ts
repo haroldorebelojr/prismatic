@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
+import { onlyDigits, validDocument } from "@/lib/fiscal";
 
 const s = (f: FormData, k: string) => {
   const v = String(f.get(k) ?? "").trim();
@@ -14,6 +15,8 @@ const s = (f: FormData, k: string) => {
 function parse(f: FormData) {
   const name = s(f, "name");
   if (!name) return { error: "Informe o nome do cliente." } as const;
+  const doc = onlyDigits(s(f, "document"));
+  if ((doc.length === 11 || doc.length === 14) && !validDocument(doc)) return { error: "CPF/CNPJ com dígito errado. Confira (a nota fiscal recusa)." } as const;
   return {
     data: {
       name,
@@ -24,6 +27,9 @@ function parse(f: FormData) {
       address: s(f, "address"),
       city: s(f, "city"),
       state: s(f, "state")?.toUpperCase().slice(0, 2) ?? null,
+      zipCode: s(f, "zipCode"),
+      stateRegistration: s(f, "stateRegistration"),
+      municipalRegistration: s(f, "municipalRegistration"),
       notes: s(f, "notes"),
     },
   } as const;

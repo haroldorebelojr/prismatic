@@ -1,6 +1,6 @@
 /**
  * Zera os dados de simulação para começar a usar o sistema "limpo".
- *   npm run db:reset-limpo            → apaga clientes, orçamentos, fornecedores, compras, produção e zera o estoque;
+ *   npm run db:reset-limpo            → apaga clientes, orçamentos, fornecedores, compras, produção, financeiro, equipe e agenda, e zera o estoque;
  *                                       mantém usuários, configurações, insumos e modelos de produto.
  *   npm run db:reset-limpo -- --tudo  → apaga também insumos e modelos de produto.
  * Pede confirmação digitando APAGAR (ou use --sim para pular).
@@ -14,7 +14,7 @@ async function main() {
   if (!process.argv.includes("--sim")) {
     const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
     const answer = await rl.question(
-      `Isso vai apagar clientes, orçamentos, fornecedores, compras e ordens de produção${all ? ", insumos e produtos" : " e zerar o estoque"}. Digite APAGAR para confirmar: `,
+      `Isso vai apagar clientes, orçamentos, fornecedores, compras, ordens de produção, financeiro, equipe e agenda${all ? ", insumos e produtos" : " e zerar o estoque"}. Digite APAGAR para confirmar: `,
     );
     rl.close();
     if (answer.trim() !== "APAGAR") {
@@ -22,6 +22,8 @@ async function main() {
       process.exit(0);
     }
   }
+  await db.execute(sql`TRUNCATE financial_payments, financial_entries, time_entries, deliveries, employees RESTART IDENTITY CASCADE`);
+  await db.execute(sql`UPDATE financial_accounts SET opening_balance = 0`);
   await db.execute(sql`TRUNCATE stock_movements, production_order_items, production_orders, purchase_order_items, purchase_orders RESTART IDENTITY CASCADE`);
   await db.execute(sql`TRUNCATE quote_items, quotes, customers RESTART IDENTITY CASCADE`);
   // DELETE (e não TRUNCATE ... CASCADE): materials aponta para suppliers e não pode ser apagada junto

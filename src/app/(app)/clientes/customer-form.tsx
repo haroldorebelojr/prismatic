@@ -14,6 +14,9 @@ type Customer = {
   address?: string | null;
   city?: string | null;
   state?: string | null;
+  zipCode?: string | null;
+  stateRegistration?: string | null;
+  municipalRegistration?: string | null;
   notes?: string | null;
 };
 
@@ -47,6 +50,15 @@ export function CustomerForm({ customer = {}, returnTo }: { customer?: Customer;
       </Field>
       <Field label="UF" className="md:col-span-1">
         <input name="state" maxLength={2} defaultValue={v(customer.state)} className="input uppercase" />
+      </Field>
+      <Field label="CEP" className="md:col-span-2">
+        <input name="zipCode" defaultValue={v(customer.zipCode)} className="input" placeholder="00000-000" />
+      </Field>
+      <Field label="Inscrição estadual" className="md:col-span-2" hint="Vazio = isento / pessoa física">
+        <input name="stateRegistration" defaultValue={v(customer.stateRegistration)} className="input" />
+      </Field>
+      <Field label="Inscrição municipal" className="md:col-span-2">
+        <input name="municipalRegistration" defaultValue={v(customer.municipalRegistration)} className="input" />
       </Field>
       <Field label="Observações" className="md:col-span-6">
         <textarea name="notes" rows={3} defaultValue={v(customer.notes)} className="input" />

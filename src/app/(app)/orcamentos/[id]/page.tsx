@@ -7,7 +7,9 @@ import { dateBR, money, number, PRODUCT_TYPE_LABEL, QUOTE_STATUS_LABEL, UNIT_LAB
 import { deleteQuote, duplicateQuote, setQuoteStatus } from "../actions";
 import { createFromQuote } from "../../producao/actions";
 import { Badge } from "@/components/ui";
-import { PRODUCTION_STATUS_COLOR, PRODUCTION_STATUS_LABEL } from "@/lib/format";
+import { ENTRY_STATUS_COLOR, ENTRY_STATUS_LABEL, PRODUCTION_STATUS_COLOR, PRODUCTION_STATUS_LABEL } from "@/lib/format";
+import { customerFiscalGaps, productFiscalGaps } from "@/lib/fiscal";
+import { inArray } from "drizzle-orm";
 
 export default async function QuotePage({ params }: PageProps<"/orcamentos/[id]">) {
   const { id } = await params;
@@ -21,6 +23,13 @@ export default async function QuotePage({ params }: PageProps<"/orcamentos/[id]"
   const items = await db.select().from(schema.quoteItems).where(eq(schema.quoteItems.quoteId, q.id)).orderBy(asc(schema.quoteItems.position));
   const profit = Number(q.total) - Number(q.totalCost);
   const [op] = await db.select().from(schema.productionOrders).where(eq(schema.productionOrders.quoteId, q.id));
+  const receivables = await db.select().from(schema.financialEntries).where(eq(schema.financialEntries.quoteId, q.id)).orderBy(asc(schema.financialEntries.dueDate));
+  const productIds = [...new Set(items.map((i) => i.productId).filter((x): x is number => x != null))];
+  const products = productIds.length ? await db.select().from(schema.products).where(inArray(schema.products.id, productIds)) : [];
+  const fiscalGaps = [
+    ...customerFiscalGaps(c).map((g) => ({ label: `Cliente: ${g}`, href: `/clientes/${c.id}` })),
+    ...products.flatMap((p) => productFiscalGaps(p).map((g) => ({ label: `${p.name}: ${g}`, href: `/produtos/${p.id}` }))),
+  ];
 
   return (
     <>
@@ -48,6 +57,30 @@ export default async function QuotePage({ params }: PageProps<"/orcamentos/[id]"
           <button className="btn-primary">Gerar ordem de produção</button>
         </form>
       ) : null}
+
+      {receivables.length > 0 && (
+        <div className="card mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 p-4 text-sm">
+          <span className="text-slate-500">A receber:</span>
+          {receivables.map((r) => (
+            <Link key={r.id} href={`/financeiro/${r.id}`} className="flex items-center gap-2 hover:underline">
+              {money(r.amount)} em {dateBR(r.dueDate)} <Badge label={ENTRY_STATUS_LABEL[r.status]} color={ENTRY_STATUS_COLOR[r.status]} />
+            </Link>
+          ))}
+        </div>
+      )}
+
+      {q.status === "APROVADO" && (
+        <div className={`card mb-6 p-4 text-sm ${fiscalGaps.length ? "border-amber-200 bg-amber-50" : "border-emerald-200 bg-emerald-50"}`}>
+          {fiscalGaps.length ? (
+            <>
+              <span className="font-medium text-amber-900">Para emitir a nota falta: </span>
+              {fiscalGaps.map((g, i) => <span key={g.label}>{i ? ", " : ""}<Link href={g.href} className="text-indigo-700 hover:underline">{g.label}</Link></span>)}
+            </>
+          ) : (
+            <span className="text-emerald-800">Dados fiscais completos: pronto para emitir a nota quando a emissão estiver ligada.</span>
+          )}
+        </div>
+      )}
 
       <div className="mb-6 grid gap-4 md:grid-cols-4">
         <div className="card p-4"><div className="text-xs text-slate-500">Cliente</div><Link href={`/clientes/${c.id}`} className="font-medium text-indigo-700 hover:underline">{c.name}</Link></div>

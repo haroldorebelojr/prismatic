@@ -80,6 +80,14 @@ No orçamento dá para abrir a composição de cada item e ajustar insumos, temp
 - **Sugestão de compra:** calcula o que falta para as OPs abertas e para voltar ao mínimo, já descontando o que está a caminho, e cria rascunhos de pedido, um por fornecedor.
 - **Letra caixa:** no cadastro de cada insumo, marque em que parte da letra ele entra (frente, fundo, lateral, LED, fonte, cabo, cola, tinta). A calculadora só mostra em cada campo os insumos marcados para ele.
 
+## Financeiro, entregas, equipe e fiscal (etapa 3)
+
+- **Financeiro**: orçamento aprovado gera as contas a receber (entrada na aprovação + saldo na entrega; o % da entrada fica em Configurações). Pedido de compra enviado gera a conta a pagar; recebido em parte, ajusta ao que chegou. Despesas como aluguel e energia entram em "Nova despesa", parceladas ou repetidas todo mês. Cada recebimento/pagamento vai para uma conta (caixa ou banco) e pode ser desfeito.
+- **Resumo**: saldo das contas, vencidos, fluxo de caixa das próximas 8 semanas e o resultado do mês por categoria.
+- **Entregas**: agenda de entregas, instalações, retiradas e visitas, com equipe, veículo, link do Maps (e rota do dia), aviso por WhatsApp e comprovante para assinar. Concluir uma entrega/instalação leva a ordem de produção para "Entregue".
+- **Equipe**: custo real da hora (salário + encargos ÷ horas do mês), apontamento de horas por ordem (mostra se passou do orçado) e botão que lança a folha do mês em Contas a pagar.
+- **Fiscal**: CPF/CNPJ conferido, CEP e inscrições do cliente, NCM/CFOP ou código de serviço no produto (com sugestão por tipo, a confirmar com o contador), regime tributário da empresa. O orçamento aprovado avisa o que falta para emitir a nota. A emissão em si ainda não está ligada.
+
 ## Para desenvolvedores
 
 Stack: Next.js 16 (App Router, Server Actions), PostgreSQL 16, Drizzle ORM, Tailwind CSS 4, Vitest.

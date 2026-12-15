@@ -108,3 +108,28 @@ export const STOCK_STATUS_COLOR = { OK: "bg-emerald-50 text-emerald-700", BAIXO:
 export function todayISO() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 }
+
+export const ENTRY_STATUS_LABEL: Record<string, string> = { ABERTO: "Em aberto", PARCIAL: "Pago em parte", PAGO: "Pago", CANCELADO: "Cancelado" };
+export const ENTRY_STATUS_COLOR: Record<string, string> = {
+  ABERTO: "bg-blue-100 text-blue-800",
+  PARCIAL: "bg-amber-100 text-amber-800",
+  PAGO: "bg-emerald-100 text-emerald-800",
+  CANCELADO: "bg-zinc-200 text-zinc-600",
+};
+export const ACCOUNT_KIND_LABEL: Record<string, string> = { CAIXA: "Caixa", BANCO: "Banco", CARTAO: "Cartão / maquininha" };
+export const DELIVERY_KIND_LABEL: Record<string, string> = { ENTREGA: "Entrega", INSTALACAO: "Instalação", RETIRADA: "Retirada", VISITA: "Visita técnica" };
+export const DELIVERY_STATUS_LABEL: Record<string, string> = { AGENDADA: "Agendada", EM_ROTA: "Em rota", CONCLUIDA: "Concluída", CANCELADA: "Cancelada" };
+export const DELIVERY_STATUS_COLOR: Record<string, string> = {
+  AGENDADA: "bg-blue-100 text-blue-800",
+  EM_ROTA: "bg-amber-100 text-amber-800",
+  CONCLUIDA: "bg-emerald-100 text-emerald-800",
+  CANCELADA: "bg-zinc-200 text-zinc-600",
+};
+export const ACTIVITY_OPTIONS = ["Arte e projeto", "Corte a laser", "Impressão 3D", "Montagem", "Elétrica e LED", "Pintura e acabamento", "Instalação", "Entrega", "Outros"];
+
+/** Mês atual (AAAA-MM) no fuso de São Paulo. */
+export const monthISO = () => todayISO().slice(0, 7);
+export const monthLabel = (ym: string) => {
+  const [y, m] = ym.split("-").map(Number);
+  return new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(y, m - 1, 15)));
+};

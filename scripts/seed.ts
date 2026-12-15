@@ -12,6 +12,7 @@ import { toPricingSettings } from "../src/lib/settings";
 import { CATALOG_V2, letterPartsFor, MATERIALS, PRODUCTS } from "./catalog";
 import { getCalcConfigs } from "../src/lib/calc-config-server";
 import { createProductionOrderFromQuote, issueMaterials, moveStock, nextNumber, purchaseTotal, receivePurchase } from "../src/lib/operations-server";
+import { createQuoteReceivables, registerPayment, syncPurchasePayable } from "../src/lib/finance-server";
 import { defaultInstallInput, defaultLetterInput, deriveCalcItem, type CalcContext, type ItemCalc } from "../src/lib/item-calc";
 
 const { users, settings, materials, products, customers, quotes, quoteItems } = schema;
@@ -100,6 +101,9 @@ export async function ensureCatalog() {
   await db.execute(sql`
     insert into stock_movements (material_id, kind, quantity, unit_cost, balance_after, note)
     select id, 'SALDO_INICIAL', stock_qty, unit_cost, stock_qty, 'Catálogo inicial' from materials where stock_qty <> 0`);
+  await db.execute(sql`UPDATE products SET ncm = '9405.61.00', cfop = '5101' WHERE ncm IS NULL AND service_code IS NULL AND type IN ('NEON_LED','LETRA_CAIXA')`);
+  await db.execute(sql`UPDATE products SET ncm = '3926.90.90', cfop = '5101' WHERE ncm IS NULL AND service_code IS NULL AND type IN ('CORTE_LASER','PLACA')`);
+  await db.execute(sql`UPDATE products SET service_code = '24.01' WHERE ncm IS NULL AND service_code IS NULL AND type IN ('ADESIVO','INSTALACAO')`);
   console.log(`✓ Catálogo: ${MATERIALS.length} insumos e ${PRODUCTS.length} modelos de produto`);
   await db.update(settings).set({ catalogVersion: CATALOG_VERSION });
 }
@@ -333,12 +337,111 @@ export async function seedOperations() {
   console.log(`✓ Simulação da etapa 2: ${DEMO_SUPPLIERS.length} fornecedores, ${plans.length} compras, ${approved.length} ordens de produção`);
 }
 
+const DEMO_EMPLOYEES = [
+  { name: "Carlos Mendes", role: "Operador de laser", monthlyPay: "2600", chargesPercent: "70" },
+  { name: "Juliana Prado", role: "Montadora e elétrica", monthlyPay: "2400", chargesPercent: "70" },
+  { name: "Rafael Souza", role: "Instalador", monthlyPay: "2800", chargesPercent: "70" },
+  { name: "Marcos Lima", role: "Instalador (freelancer)", monthlyPay: "1800", chargesPercent: "0", hoursPerMonth: "100" },
+];
+
+/** Etapa 3: equipe, horas, financeiro (recebimentos, despesas fixas, compras) e agenda de entregas. */
+export async function seedStage3() {
+  const [cfg] = await db.select({ demoCleared: settings.demoCleared }).from(settings);
+  if (cfg?.demoCleared) return;
+  const [{ count }] = await db.select({ count: sql<number>`count(*)::int` }).from(schema.employees);
+  if (count > 0) return;
+  const [{ quotesN }] = await db.select({ quotesN: sql<number>`count(*)::int` }).from(quotes);
+  if (!quotesN) return;
+  const [admin] = await db.select().from(users).limit(1);
+  const uid = admin?.id ?? null;
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  const day = (n: number) => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); d.setUTCDate(d.getUTCDate() + n); return d; };
+
+  await db.update(settings).set({ companyAddress: "Rua das Indústrias, 120, Campinas - SP", companyZip: "13050-000" }).where(and(eq(settings.id, 1), sql`${settings.companyAddress} is null`));
+  // CEP para os clientes de exemplo (o 1º fica sem, para mostrar o aviso de dados fiscais)
+  const custs = await db.select().from(customers).orderBy(customers.id);
+  for (const [i, c] of custs.entries()) if (i > 0 && !c.zipCode) await db.update(customers).set({ zipCode: `130${String(10 + i).padStart(2, "0")}-000` }).where(eq(customers.id, c.id));
+
+  const emps = await db.insert(schema.employees).values(DEMO_EMPLOYEES.map((e) => ({ ...e, hireDate: "2025-03-01" }))).returning();
+  const accounts = await db.select().from(schema.financialAccounts).orderBy(schema.financialAccounts.id);
+  const [caixa, banco] = accounts;
+  if (banco) await db.update(schema.financialAccounts).set({ openingBalance: "18000" }).where(eq(schema.financialAccounts.id, banco.id));
+  if (caixa) await db.update(schema.financialAccounts).set({ openingBalance: "1500" }).where(eq(schema.financialAccounts.id, caixa.id));
+
+  await db.transaction(async (tx) => {
+    // Orçamentos aprovados → recebimentos; compras enviadas/recebidas → contas a pagar
+    const approved = await tx.select().from(quotes).where(eq(quotes.status, "APROVADO"));
+    for (const q of approved) await createQuoteReceivables(tx, q.id, uid);
+    const pos = await tx.select({ id: schema.purchaseOrders.id }).from(schema.purchaseOrders);
+    for (const p of pos) await syncPurchasePayable(tx, p.id, uid);
+
+    // A entrada da maioria já foi paga (uma fica vencida, para cobrar)
+    const entries = await tx.select().from(schema.financialEntries).where(eq(schema.financialEntries.installment, 1)).orderBy(schema.financialEntries.id);
+    const firstRecv = entries.filter((e) => e.type === "RECEBER");
+    for (const [i, e] of firstRecv.entries()) {
+      if (i === 0) { await tx.update(schema.financialEntries).set({ dueDate: iso(day(-6)) }).where(eq(schema.financialEntries.id, e.id)); continue; }
+      if (banco) await registerPayment(tx, e.id, { accountId: banco.id, amount: Number(e.amount), date: iso(day(-2 - i)), method: "PIX", userId: uid });
+    }
+    const recvPO = entries.find((e) => e.type === "PAGAR" && e.purchaseOrderId);
+    if (recvPO && banco) await registerPayment(tx, recvPO.id, { accountId: banco.id, amount: Number(recvPO.amount), date: iso(day(-3)), method: "BOLETO", userId: uid });
+
+    // Despesas fixas: mês passado pagas, este mês e o próximo em aberto
+    const fixed = [["Aluguel do galpão", "Aluguel", 3200, 10], ["Energia elétrica", "Energia e água", 890, 15], ["Internet e telefone", "Internet e telefone", 220, 20], ["Simples Nacional (DAS)", "Impostos", 1450, 20]] as const;
+    for (const [desc, cat, amount, dd] of fixed) {
+      for (const offset of [-1, 0, 1]) {
+        const d = day(0); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + offset); d.setUTCDate(dd);
+        const [row] = await tx.insert(schema.financialEntries).values({ type: "PAGAR", description: desc, category: cat, amount: String(amount), dueDate: iso(d), createdById: uid }).returning();
+        if (offset < 0 && banco) await registerPayment(tx, row.id, { accountId: banco.id, amount, date: iso(d), method: "BOLETO", userId: uid });
+      }
+    }
+    // Folha do mês passado paga
+    for (const e of emps) {
+      const d = day(0); d.setUTCDate(5);
+      const [row] = await tx.insert(schema.financialEntries).values({ type: "PAGAR", description: `Folha do mês anterior: ${e.name}`, category: "Salários", amount: e.monthlyPay, dueDate: iso(d), employeeId: e.id, createdById: uid }).returning();
+      if (banco) await registerPayment(tx, row.id, { accountId: banco.id, amount: Number(e.monthlyPay), date: iso(d), method: "PIX", userId: uid });
+    }
+    // Venda avulsa recebida no caixa
+    const [avulsa] = await tx.insert(schema.financialEntries).values({ type: "RECEBER", description: "Placa de porta avulsa (balcão)", category: "Vendas", amount: "180", dueDate: iso(day(-1)), customerId: custs[0]?.id, createdById: uid }).returning();
+    if (caixa) await registerPayment(tx, avulsa.id, { accountId: caixa.id, amount: 180, date: iso(day(-1)), method: "DINHEIRO", userId: uid });
+
+    // Horas apontadas nas ordens já iniciadas
+    const ops = await tx.select().from(schema.productionOrders).orderBy(schema.productionOrders.id);
+    const acts = [["Corte a laser", 0], ["Montagem", 1], ["Elétrica e LED", 1], ["Pintura e acabamento", 1]] as const;
+    for (const [i, op] of ops.entries()) {
+      if (op.status === "AGUARDANDO" || op.status === "CANCELADO") continue;
+      for (const [j, [activity, who]] of acts.entries()) {
+        if (op.status === "PRODUCAO" && j > 1) break;
+        await tx.insert(schema.timeEntries).values({ employeeId: emps[who].id, productionOrderId: op.id, date: iso(day(-3 + Math.min(j, 2))), minutes: 60 + ((i * 37 + j * 53) % 150), activity });
+      }
+    }
+
+    // Agenda: entrega concluída, instalação marcada para as prontas
+    const custById = new Map(custs.map((c) => [c.id, c]));
+    const addr = (id: number) => { const c = custById.get(id); return c ? [c.address, c.city, c.state].filter(Boolean).join(", ") || "Endereço a confirmar" : null; };
+    for (const op of ops) {
+      if (op.status === "ENTREGUE") {
+        const [d] = await tx.insert(schema.deliveries).values({ kind: "ENTREGA", status: "CONCLUIDA", productionOrderId: op.id, customerId: op.customerId, date: iso(day(0)), time: "09:00", address: addr(op.customerId), vehicle: "Fiorino", team: [emps[2].id], receivedBy: "Recepção", completedAt: new Date() }).returning();
+        await tx.insert(schema.timeEntries).values({ employeeId: emps[2].id, deliveryId: d.id, productionOrderId: op.id, date: iso(day(0)), minutes: 90, activity: "Entrega" });
+      }
+      if (op.status === "PRONTO") {
+        await tx.insert(schema.deliveries).values({ kind: "INSTALACAO", productionOrderId: op.id, customerId: op.customerId, date: iso(day(1)), time: "08:30", address: addr(op.customerId), vehicle: "Fiorino", team: [emps[2].id, emps[3].id], notes: "Levar escada de 6 m e furadeira de impacto" });
+      }
+      if (op.status === "PRODUCAO" || op.status === "ACABAMENTO") {
+        await tx.insert(schema.deliveries).values({ kind: "INSTALACAO", productionOrderId: op.id, customerId: op.customerId, date: iso(day(3)), time: "09:00", address: addr(op.customerId), vehicle: "Fiorino", team: [emps[2].id, emps[3].id], notes: "Confirmar com o cliente 1 dia antes" });
+      }
+    }
+    if (custs[1]) await tx.insert(schema.deliveries).values({ kind: "VISITA", customerId: custs[1].id, date: iso(day(1)), time: "14:00", address: addr(custs[1].id), team: [emps[2].id], notes: "Medir fachada para letra caixa" });
+  });
+  console.log(`✓ Simulação da etapa 3: ${emps.length} funcionários, financeiro, horas e agenda`);
+}
+
 async function main() {
   await ensureBase();
   await ensureCatalog();
   if (!process.argv.includes("--sem-demo")) {
     await seedDemo();
     await seedOperations();
+    await seedStage3();
   }
   process.exit(0);
 }

@@ -7,6 +7,7 @@ import { z } from "zod";
 import { db, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { createProductionOrderFromQuote } from "@/lib/operations-server";
+import { cancelQuoteReceivables, createQuoteReceivables } from "@/lib/finance-server";
 import { priceItem, quoteTotals } from "@/lib/pricing";
 import { toPricingSettings } from "@/lib/settings";
 import { getCalcConfigs } from "@/lib/calc-config-server";
@@ -200,7 +201,7 @@ export async function saveQuote(payload: QuotePayload): Promise<{ error: string 
 const STATUSES = schema.quoteStatus.enumValues;
 
 export async function setQuoteStatus(f: FormData) {
-  await requireUser();
+  const user = await requireUser();
   const id = Number(f.get("id"));
   const status = String(f.get("status")) as (typeof STATUSES)[number];
   if (!STATUSES.includes(status)) return;
@@ -210,9 +211,15 @@ export async function setQuoteStatus(f: FormData) {
       .set({ status, approvedAt: status === "APROVADO" ? new Date() : null, updatedAt: new Date() })
       .where(eq(schema.quotes.id, id));
     // aprovado vira ordem de produção (uma só por orçamento)
-    if (status === "APROVADO") await createProductionOrderFromQuote(tx, id);
+    if (status === "APROVADO") {
+      await createProductionOrderFromQuote(tx, id);
+      await createQuoteReceivables(tx, id, user.id);
+    } else {
+      await cancelQuoteReceivables(tx, id);
+    }
   });
   revalidatePath("/producao");
+  revalidatePath("/financeiro");
   revalidatePath(`/orcamentos/${id}`);
   revalidatePath("/orcamentos");
 }

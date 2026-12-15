@@ -7,6 +7,7 @@ import { BASIS_LABEL, type Basis, type PricingSettings, priceItem } from "@/lib/
 import { itemFromProduct, type MaterialRow } from "@/lib/quote-build";
 import { money, PRODUCT_TYPE_LABEL, UNIT_LABEL } from "@/lib/format";
 import { saveProduct } from "./actions";
+import { FISCAL_SUGGESTION } from "@/lib/fiscal";
 
 type Line = { materialId: number; basis: Basis; factor: number };
 type Product = {
@@ -14,6 +15,7 @@ type Product = {
   machineMinutesFixed?: string; machineMinutesPerM2?: string; machineMinutesPerM?: string;
   laborMinutesFixed?: string; laborMinutesPerM2?: string; laborMinutesPerM?: string;
   marginPercent?: string | null; active?: boolean;
+  ncm?: string | null; cfop?: string | null; serviceCode?: string | null;
 };
 
 const DEFAULT_BASIS: Record<string, Basis> = { M2: "AREA", M: "LINEAR", UN: "UNIT", KG: "UNIT", L: "UNIT" };
@@ -38,6 +40,9 @@ export function ProductForm({
     laborMinutesPerM: Number(product.laborMinutesPerM ?? 0),
   });
   const [margin, setMargin] = useState(product.marginPercent ?? "");
+  const [ptype, setPtype] = useState(product.type ?? "CORTE_LASER");
+  const [fiscal, setFiscal] = useState({ ncm: product.ncm ?? "", cfop: product.cfop ?? "", serviceCode: product.serviceCode ?? "" });
+  const suggestion = FISCAL_SUGGESTION[ptype];
   const [sim, setSim] = useState({ widthCm: 100, heightCm: 50, linearM: 3 });
   const byId = useMemo(() => new Map(materials.map((m) => [m.id, m])), [materials]);
   const groups = useMemo(() => {
@@ -72,7 +77,7 @@ export function ProductForm({
           <input name="name" required defaultValue={product.name} className="input" />
         </Field>
         <Field label="Tipo *" className="md:col-span-2">
-          <select name="type" defaultValue={product.type ?? "CORTE_LASER"} className="input">
+          <select name="type" value={ptype} onChange={(e) => setPtype(e.target.value)} className="input">
             {Object.entries(PRODUCT_TYPE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </Field>
@@ -85,6 +90,19 @@ export function ProductForm({
         <label className="flex items-center gap-2 self-end pb-2 text-sm md:col-span-2">
           <input type="checkbox" name="active" defaultChecked={product.active ?? true} /> Ativo
         </label>
+      </div>
+
+      <div className="card grid gap-4 p-6 md:grid-cols-6">
+        <h2 className="font-semibold md:col-span-6">Dados fiscais (para a nota)</h2>
+        <Field label="NCM (mercadoria)" className="md:col-span-2"><input name="ncm" value={fiscal.ncm} onChange={(e) => setFiscal({ ...fiscal, ncm: e.target.value })} className="input" placeholder="0000.00.00" /></Field>
+        <Field label="CFOP" className="md:col-span-1"><input name="cfop" value={fiscal.cfop} onChange={(e) => setFiscal({ ...fiscal, cfop: e.target.value })} className="input" placeholder="5101" /></Field>
+        <Field label="Código de serviço (LC 116)" className="md:col-span-2" hint="Preencha se este item sai em nota de serviço (NFS-e)"><input name="serviceCode" value={fiscal.serviceCode} onChange={(e) => setFiscal({ ...fiscal, serviceCode: e.target.value })} className="input" placeholder="24.01" /></Field>
+        <div className="flex items-end md:col-span-1">
+          {suggestion && (suggestion.ncm || suggestion.serviceCode) && (
+            <button type="button" className="btn-secondary w-full" onClick={() => setFiscal({ ncm: suggestion.ncm ?? "", cfop: suggestion.cfop ?? "", serviceCode: suggestion.serviceCode ?? "" })}>Usar sugestão</button>
+          )}
+        </div>
+        {suggestion && <p className="text-xs text-slate-500 md:col-span-6">Sugestão para {PRODUCT_TYPE_LABEL[ptype]}: {[suggestion.ncm && `NCM ${suggestion.ncm}`, suggestion.cfop && `CFOP ${suggestion.cfop}`, suggestion.serviceCode && `serviço ${suggestion.serviceCode}`].filter(Boolean).join(" · ")}. {suggestion.note} Confirme com o seu contador.</p>}
       </div>
 
       <div className="card p-6">

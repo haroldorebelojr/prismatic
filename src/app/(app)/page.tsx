@@ -4,6 +4,7 @@ import { db, schema } from "@/db";
 import { LinkButton, PageHeader, StatusBadge } from "@/components/ui";
 import { dateBR, money, number, todayISO, UNIT_LABEL } from "@/lib/format";
 import { inArray, notInArray } from "drizzle-orm";
+import { accountBalances } from "@/lib/finance-server";
 
 export const metadata = { title: "Painel" };
 
@@ -35,6 +36,33 @@ export default async function Dashboard() {
       .from(q).innerJoin(schema.customers, eq(schema.customers.id, q.customerId)).orderBy(desc(q.number)).limit(8),
     db.select().from(m).where(and(eq(m.active, true), lt(m.stockQty, m.minStockQty))).orderBy(m.name).limit(50),
   ]);
+  const fe = schema.financialEntries;
+  const in7 = new Date(`${today}T12:00:00Z`);
+  in7.setUTCDate(in7.getUTCDate() + 7);
+  const week = in7.toISOString().slice(0, 10);
+  const [[fin], [agenda], balances] = await Promise.all([
+    db
+      .select({
+        lateIn: sql<string>`coalesce(sum(${fe.amount} - ${fe.paidAmount}) filter (where ${fe.type} = 'RECEBER' and ${fe.dueDate} < ${today}), 0)`,
+        lateInN: sql<number>`count(*) filter (where ${fe.type} = 'RECEBER' and ${fe.dueDate} < ${today})::int`,
+        payWeek: sql<string>`coalesce(sum(${fe.amount} - ${fe.paidAmount}) filter (where ${fe.type} = 'PAGAR' and ${fe.dueDate} <= ${week}), 0)`,
+        payWeekN: sql<number>`count(*) filter (where ${fe.type} = 'PAGAR' and ${fe.dueDate} <= ${week})::int`,
+      })
+      .from(fe)
+      .where(inArray(fe.status, ["ABERTO", "PARCIAL"])),
+    db
+      .select({ today: sql<number>`count(*) filter (where ${schema.deliveries.date} = ${today})::int`, late: sql<number>`count(*) filter (where ${schema.deliveries.date} < ${today})::int` })
+      .from(schema.deliveries)
+      .where(inArray(schema.deliveries.status, ["AGENDADA", "EM_ROTA"])),
+    accountBalances(),
+  ]);
+  const cash = balances.filter((b) => b.active).reduce((sum, b) => sum + b.balance, 0);
+  const money3 = [
+    { label: "Saldo em caixa e bancos", value: money(cash), sub: "soma das contas ativas", href: "/financeiro/contas", alert: cash < 0 },
+    { label: "Recebimentos vencidos", value: money(fin.lateIn), sub: `${fin.lateInN} título(s) para cobrar`, href: "/financeiro/titulos?tipo=RECEBER&ver=vencidos", alert: fin.lateInN > 0 },
+    { label: "A pagar em 7 dias", value: money(fin.payWeek), sub: `${fin.payWeekN} conta(s), incluindo vencidas`, href: "/financeiro/titulos?tipo=PAGAR" },
+    { label: "Entregas e instalações hoje", value: String(agenda.today), sub: agenda.late ? `${agenda.late} atrasada(s) na agenda` : "veja a agenda", href: "/entregas", alert: agenda.late > 0 },
+  ];
   const stat = (s: string) => byStatus.find((b) => b.status === s);
   const open = stat("ENVIADO");
   const sent = (open?.count ?? 0) + (stat("APROVADO")?.count ?? 0) + (stat("RECUSADO")?.count ?? 0);
@@ -69,6 +97,15 @@ export default async function Dashboard() {
       </div>
       <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {ops.map((c) => (
+          <Link key={c.label} href={c.href} className={`card p-5 hover:ring-2 hover:ring-indigo-200 ${c.alert ? "border-rose-200 bg-rose-50" : ""}`}>
+            <div className="text-xs font-medium uppercase tracking-wide text-slate-500">{c.label}</div>
+            <div className={`mt-1 text-2xl font-semibold ${c.alert ? "text-rose-700" : ""}`}>{c.value}</div>
+            <div className="mt-1 text-xs text-slate-500">{c.sub}</div>
+          </Link>
+        ))}
+      </div>
+      <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {money3.map((c) => (
           <Link key={c.label} href={c.href} className={`card p-5 hover:ring-2 hover:ring-indigo-200 ${c.alert ? "border-rose-200 bg-rose-50" : ""}`}>
             <div className="text-xs font-medium uppercase tracking-wide text-slate-500">{c.label}</div>
             <div className={`mt-1 text-2xl font-semibold ${c.alert ? "text-rose-700" : ""}`}>{c.value}</div>

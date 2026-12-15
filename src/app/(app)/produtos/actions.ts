@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
+import { formatNcm, onlyDigits } from "@/lib/fiscal";
 import { parseDecimal } from "@/lib/format";
 
 const Lines = z.array(
@@ -43,6 +44,9 @@ export async function saveProduct(_prev: { error?: string } | undefined, f: Form
     laborMinutesPerM2: n("laborMinutesPerM2"),
     laborMinutesPerM: n("laborMinutesPerM"),
     marginPercent: margin == null ? null : String(margin),
+    ncm: formatNcm(String(f.get("ncm") ?? "")),
+    cfop: onlyDigits(String(f.get("cfop") ?? "")).slice(0, 4) || null,
+    serviceCode: String(f.get("serviceCode") ?? "").trim() || null,
     active: f.get("active") === "on",
   };
   const id = Number(f.get("id") || 0);

@@ -8,6 +8,7 @@ import { db, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { parseDecimal } from "@/lib/format";
 import { nextNumber, purchaseTotal, receivePurchase } from "@/lib/operations-server";
+import { syncPurchasePayable } from "@/lib/finance-server";
 
 const Purchase = z.object({
   id: z.number().int().positive().optional(),
@@ -50,22 +51,26 @@ export async function savePurchase(value: unknown): Promise<{ error?: string } |
 }
 
 export async function setPurchaseStatus(f: FormData) {
-  await requireUser();
+  const user = await requireUser();
   const id = Number(f.get("id"));
   const status = String(f.get("status"));
   const [po] = await db.select({ status: schema.purchaseOrders.status }).from(schema.purchaseOrders).where(eq(schema.purchaseOrders.id, id));
   if (!po) return;
   const allowed: Record<string, string[]> = { RASCUNHO: ["ENVIADO", "CANCELADO"], ENVIADO: ["RASCUNHO", "CANCELADO"], PARCIAL: ["RECEBIDO"] };
   if (!allowed[po.status]?.includes(status)) return;
-  await db
-    .update(schema.purchaseOrders)
-    .set({
-      status: status as "ENVIADO",
-      sentAt: status === "ENVIADO" ? new Date() : undefined,
-      receivedAt: status === "RECEBIDO" ? new Date() : undefined,
-      updatedAt: new Date(),
-    })
-    .where(eq(schema.purchaseOrders.id, id));
+  await db.transaction(async (tx) => {
+    await tx
+      .update(schema.purchaseOrders)
+      .set({
+        status: status as "ENVIADO",
+        sentAt: status === "ENVIADO" ? new Date() : undefined,
+        receivedAt: status === "RECEBIDO" ? new Date() : undefined,
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.purchaseOrders.id, id));
+    await syncPurchasePayable(tx, id, user.id);
+  });
+  revalidatePath("/financeiro");
   revalidatePath(`/compras/${id}`);
   revalidatePath("/compras");
   revalidatePath("/estoque");
@@ -91,7 +96,10 @@ export async function receiveItems(_prev: { error?: string } | undefined, f: For
     .filter((l) => l.quantity > 0);
   if (!lines.length) return { error: "Informe quanto chegou de ao menos um item." };
   try {
-    await db.transaction((tx) => receivePurchase(tx, id, lines, user.id));
+    await db.transaction(async (tx) => {
+      await receivePurchase(tx, id, lines, user.id);
+      await syncPurchasePayable(tx, id, user.id);
+    });
   } catch (e) {
     return { error: (e as Error).message };
   }

@@ -26,6 +26,10 @@ export async function saveSettings(_prev: { ok?: boolean; error?: string } | und
       companyPhone: t("companyPhone"),
       companyEmail: t("companyEmail"),
       companyAddress: t("companyAddress"),
+      companyZip: t("companyZip"),
+      companyStateRegistration: t("companyStateRegistration"),
+      companyMunicipalRegistration: t("companyMunicipalRegistration"),
+      taxRegime: ["MEI", "SIMPLES", "PRESUMIDO", "REAL"].includes(String(f.get("taxRegime"))) ? String(f.get("taxRegime")) : "SIMPLES",
       machineHourCost: String(n("machineHourCost") ?? 0),
       laborHourCost: String(n("laborHourCost") ?? 0),
       wastePercent: String(n("wastePercent") ?? 0),
@@ -35,6 +39,7 @@ export async function saveSettings(_prev: { ok?: boolean; error?: string } | und
       quoteValidityDays: Math.round(n("quoteValidityDays") ?? 15),
       quoteTerms: t("quoteTerms"),
       costUpdateMode: ["MEDIO", "ULTIMO", "NAO"].includes(String(f.get("costUpdateMode"))) ? String(f.get("costUpdateMode")) : "MEDIO",
+      downPaymentPercent: String(Math.min(100, Math.max(0, n("downPaymentPercent") ?? 50))),
       updatedAt: new Date(),
     })
     .where(eq(schema.settings.id, 1));

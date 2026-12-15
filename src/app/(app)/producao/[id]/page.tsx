@@ -5,6 +5,10 @@ import { dateBR, number, PRODUCT_TYPE_LABEL, PRODUCTION_FLOW, PRODUCTION_STATUS_
 import { stockRows } from "@/lib/operations-server";
 import { cancelProduction, issueNow, moveProduction, toggleItemDone, updateProduction } from "../actions";
 import { listOrders } from "../queries";
+import { TimeEntries } from "../../rh/time-entries";
+import { eq } from "drizzle-orm";
+import { db, schema } from "@/db";
+import { dateBR as fmtDate, DELIVERY_KIND_LABEL, DELIVERY_STATUS_COLOR, DELIVERY_STATUS_LABEL } from "@/lib/format";
 
 const hours = (min: number) => `${(Math.round((min / 60) * 10) / 10).toLocaleString("pt-BR")} h`;
 
@@ -22,6 +26,10 @@ export default async function ProductionOrderPage({ params }: PageProps<"/produc
   const late = o.dueDate && o.dueDate < todayISO() && !["ENTREGUE", "CANCELADO"].includes(o.status);
   const machine = items.reduce((s, i) => s + Number(i.machineMinutes), 0);
   const labor = items.reduce((s, i) => s + Number(i.laborMinutes), 0);
+  const [deliveries, [cfg]] = await Promise.all([
+    db.select().from(schema.deliveries).where(eq(schema.deliveries.productionOrderId, o.id)).orderBy(schema.deliveries.date),
+    db.select({ labor: schema.settings.laborHourCost }).from(schema.settings),
+  ]);
   const move = (to: string, label: string, primary = false) => (
     <form action={moveProduction}>
       <input type="hidden" name="id" value={o.id} />
@@ -101,6 +109,28 @@ export default async function ProductionOrderPage({ params }: PageProps<"/produc
               );
             })}
             {requirements.length === 0 && <tr><td colSpan={5} className="text-slate-500">Esta ordem não usa insumos do estoque.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="mb-6"><TimeEntries productionOrderId={o.id} estimateMinutes={labor} estimateCost={(labor / 60) * Number(cfg?.labor ?? 0)} /></div>
+
+      <div className="card mb-6 overflow-x-auto">
+        <div className="flex items-center justify-between p-4">
+          <h2 className="font-semibold">Entrega e instalação</h2>
+          {!["ENTREGUE", "CANCELADO"].includes(o.status) && <Link href={`/entregas/novo?op=${o.id}`} className="btn-secondary">+ Agendar</Link>}
+        </div>
+        <table className="table">
+          <tbody>
+            {deliveries.map((d) => (
+              <tr key={d.id}>
+                <td><Link href={`/entregas/${d.id}`} className="text-indigo-700 hover:underline">{DELIVERY_KIND_LABEL[d.kind]}</Link></td>
+                <td>{fmtDate(d.date)}{d.time ? ` às ${d.time}` : ""}</td>
+                <td className="text-xs text-slate-500">{d.address}</td>
+                <td className="text-right"><Badge label={DELIVERY_STATUS_LABEL[d.status]} color={DELIVERY_STATUS_COLOR[d.status]} /></td>
+              </tr>
+            ))}
+            {deliveries.length === 0 && <tr><td colSpan={4} className="text-slate-500">Nada agendado. Ao concluir a entrega/instalação na agenda, esta ordem vai para Entregue sozinha.</td></tr>}
           </tbody>
         </table>
       </div>

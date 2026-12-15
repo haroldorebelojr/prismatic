@@ -38,6 +38,11 @@ export const settings = pgTable("settings", {
   companyPhone: varchar("company_phone", { length: 40 }),
   companyEmail: varchar("company_email", { length: 160 }),
   companyAddress: text("company_address"),
+  companyZip: varchar("company_zip", { length: 9 }),
+  companyStateRegistration: varchar("company_state_registration", { length: 20 }),
+  companyMunicipalRegistration: varchar("company_municipal_registration", { length: 20 }),
+  /** SIMPLES | PRESUMIDO | REAL | MEI */
+  taxRegime: varchar("tax_regime", { length: 12 }).notNull().default("SIMPLES"),
   machineHourCost: money("machine_hour_cost").notNull().default("60"),
   laborHourCost: money("labor_hour_cost").notNull().default("35"),
   wastePercent: qty("waste_percent").notNull().default("10"),
@@ -50,6 +55,8 @@ export const settings = pgTable("settings", {
   demoCleared: boolean("demo_cleared").notNull().default(false),
   /** versão do catálogo inicial já aplicada (novos insumos entram uma vez só) */
   catalogVersion: integer("catalog_version").notNull().default(1),
+  /** % recebido na aprovação do orçamento; o resto vence na entrega. */
+  downPaymentPercent: qty("down_payment_percent").notNull().default("50"),
   /** Como o custo do insumo muda ao receber uma compra: MEDIO (média ponderada), ULTIMO (último preço) ou NAO. */
   costUpdateMode: varchar("cost_update_mode", { length: 10 }).notNull().default("MEDIO"),
   /** Parâmetros da calculadora de letra caixa (ver src/lib/calc-config.ts). */
@@ -69,6 +76,10 @@ export const customers = pgTable("customers", {
   address: text("address"),
   city: varchar("city", { length: 80 }),
   state: varchar("state", { length: 2 }),
+  zipCode: varchar("zip_code", { length: 9 }),
+  /** inscrição estadual (vazio = não contribuinte / isento) */
+  stateRegistration: varchar("state_registration", { length: 20 }),
+  municipalRegistration: varchar("municipal_registration", { length: 20 }),
   notes: text("notes"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -122,6 +133,10 @@ export const products = pgTable("products", {
   laborMinutesPerM2: qty("labor_minutes_per_m2").notNull().default("0"),
   laborMinutesPerM: qty("labor_minutes_per_m").notNull().default("0"),
   marginPercent: qty("margin_percent"), // vazio = usa o padrão das configurações
+  /** fiscal: NCM para mercadoria (NF-e), código de serviço LC 116 para serviço (NFS-e) */
+  ncm: varchar("ncm", { length: 10 }),
+  cfop: varchar("cfop", { length: 4 }),
+  serviceCode: varchar("service_code", { length: 10 }),
   active: boolean("active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -307,5 +322,113 @@ export const stockMovements = pgTable("stock_movements", {
   purchaseOrderId: integer("purchase_order_id").references(() => purchaseOrders.id, { onDelete: "set null" }),
   productionOrderId: integer("production_order_id").references(() => productionOrders.id, { onDelete: "set null" }),
   userId: integer("user_id").references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/* ------------------------------------------------------------------ Etapa 3 */
+
+export const accountKind = pgEnum("account_kind", ["CAIXA", "BANCO", "CARTAO"]);
+
+/** Onde o dinheiro está: caixa da loja, conta no banco, maquininha. */
+export const financialAccounts = pgTable("financial_accounts", {
+  id: serial("id").primaryKey(),
+  name: varchar("name", { length: 80 }).notNull(),
+  kind: accountKind("kind").notNull().default("BANCO"),
+  openingBalance: money("opening_balance").notNull().default("0"),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const entryType = pgEnum("entry_type", ["RECEBER", "PAGAR"]);
+export const entryStatus = pgEnum("entry_status", ["ABERTO", "PARCIAL", "PAGO", "CANCELADO"]);
+
+/** Conta a receber ou a pagar (um título, uma parcela). */
+export const financialEntries = pgTable("financial_entries", {
+  id: serial("id").primaryKey(),
+  type: entryType("type").notNull(),
+  status: entryStatus("status").notNull().default("ABERTO"),
+  description: varchar("description", { length: 200 }).notNull(),
+  category: varchar("category", { length: 60 }).notNull(),
+  amount: money("amount").notNull(),
+  paidAmount: money("paid_amount").notNull().default("0"),
+  dueDate: date("due_date").notNull(),
+  paidAt: date("paid_at"),
+  installment: integer("installment").notNull().default(1),
+  installments: integer("installments").notNull().default(1),
+  customerId: integer("customer_id").references(() => customers.id, { onDelete: "set null" }),
+  supplierId: integer("supplier_id").references(() => suppliers.id, { onDelete: "set null" }),
+  employeeId: integer("employee_id").references(() => employees.id, { onDelete: "set null" }),
+  quoteId: integer("quote_id").references(() => quotes.id, { onDelete: "set null" }),
+  purchaseOrderId: integer("purchase_order_id").references(() => purchaseOrders.id, { onDelete: "set null" }),
+  notes: text("notes"),
+  createdById: integer("created_by_id").references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Cada pagamento ou recebimento (um título pode ser pago em partes). */
+export const financialPayments = pgTable("financial_payments", {
+  id: serial("id").primaryKey(),
+  entryId: integer("entry_id").notNull().references(() => financialEntries.id, { onDelete: "cascade" }),
+  accountId: integer("account_id").notNull().references(() => financialAccounts.id),
+  date: date("date").notNull(),
+  amount: money("amount").notNull(),
+  method: varchar("method", { length: 20 }).notNull().default("PIX"),
+  userId: integer("user_id").references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const employees = pgTable("employees", {
+  id: serial("id").primaryKey(),
+  name: varchar("name", { length: 120 }).notNull(),
+  role: varchar("role", { length: 80 }),
+  document: varchar("document", { length: 20 }),
+  phone: varchar("phone", { length: 40 }),
+  hireDate: date("hire_date"),
+  /** salário ou valor mensal combinado */
+  monthlyPay: money("monthly_pay").notNull().default("0"),
+  /** encargos e benefícios sobre o salário (INSS, FGTS, férias, 13º, VT, VR) */
+  chargesPercent: qty("charges_percent").notNull().default("70"),
+  hoursPerMonth: qty("hours_per_month").notNull().default("220"),
+  /** dia do mês em que o pagamento vence */
+  payDay: integer("pay_day").notNull().default(5),
+  userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
+  active: boolean("active").notNull().default(true),
+  notes: text("notes"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const deliveryKind = pgEnum("delivery_kind", ["ENTREGA", "INSTALACAO", "RETIRADA", "VISITA"]);
+export const deliveryStatus = pgEnum("delivery_status", ["AGENDADA", "EM_ROTA", "CONCLUIDA", "CANCELADA"]);
+
+/** Agenda de entregas, instalações, retiradas e visitas técnicas. */
+export const deliveries = pgTable("deliveries", {
+  id: serial("id").primaryKey(),
+  kind: deliveryKind("kind").notNull().default("ENTREGA"),
+  status: deliveryStatus("status").notNull().default("AGENDADA"),
+  productionOrderId: integer("production_order_id").references(() => productionOrders.id, { onDelete: "set null" }),
+  customerId: integer("customer_id").notNull().references(() => customers.id),
+  date: date("date").notNull(),
+  time: varchar("time", { length: 5 }),
+  address: text("address"),
+  contact: varchar("contact", { length: 120 }),
+  vehicle: varchar("vehicle", { length: 60 }),
+  /** ids dos funcionários na equipe */
+  team: jsonb("team").$type<number[]>().notNull().default([]),
+  notes: text("notes"),
+  receivedBy: varchar("received_by", { length: 120 }),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Horas trabalhadas: por ordem de produção ou por serviço externo. */
+export const timeEntries = pgTable("time_entries", {
+  id: serial("id").primaryKey(),
+  employeeId: integer("employee_id").notNull().references(() => employees.id, { onDelete: "cascade" }),
+  productionOrderId: integer("production_order_id").references(() => productionOrders.id, { onDelete: "set null" }),
+  deliveryId: integer("delivery_id").references(() => deliveries.id, { onDelete: "set null" }),
+  date: date("date").notNull(),
+  minutes: integer("minutes").notNull(),
+  activity: varchar("activity", { length: 60 }).notNull(),
+  notes: text("notes"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
