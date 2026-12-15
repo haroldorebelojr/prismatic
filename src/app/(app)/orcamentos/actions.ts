@@ -27,6 +27,9 @@ export async function setQuoteStatus(f: FormData) {
   const id = Number(f.get("id"));
   const status = String(f.get("status")) as (typeof STATUSES)[number];
   if (!STATUSES.includes(status)) return;
+  // tirar um orçamento aprovado mexe na produção e no financeiro: confirma numa tela própria
+  const [cur] = await db.select({ status: schema.quotes.status }).from(schema.quotes).where(eq(schema.quotes.id, id));
+  if (cur?.status === "APROVADO" && status !== "APROVADO") redirect(`/orcamentos/${id}/cancelar?status=${status}`);
   await db.transaction(async (tx) => {
     // aprovado vira ordem de produção (uma só por orçamento), contas a receber e a pagar
     if (status === "APROVADO") {

@@ -67,7 +67,7 @@ export function cashflowWeeks(balance: number, entries: FlowEntry[], today: stri
 }
 
 export const RECEIVE_CATEGORIES = ["Vendas", "Instalação", "Serviços", "Outras receitas"];
-export const PAY_CATEGORIES = ["Insumos", "Frete", "Salários", "Aluguel", "Energia e água", "Internet e telefone", "Impostos", "Equipamentos e manutenção", "Combustível", "Marketing", "Comissões", "Serviços terceirizados", "Outras despesas"];
+export const PAY_CATEGORIES = ["Insumos", "Frete", "Salários", "Aluguel", "Energia e água", "Internet e telefone", "Impostos", "Equipamentos e manutenção", "Combustível", "Marketing", "Comissões", "Serviços terceirizados", "Devoluções", "Outras despesas"];
 export const PAYMENT_METHODS: Record<string, string> = { PIX: "Pix", DINHEIRO: "Dinheiro", BOLETO: "Boleto", CARTAO: "Cartão", TRANSFERENCIA: "Transferência", CHEQUE: "Cheque" };
 
 /** Vencimento da folha de um mês (AAAA-MM): dia de pagamento do mês seguinte (limitado a 28). */

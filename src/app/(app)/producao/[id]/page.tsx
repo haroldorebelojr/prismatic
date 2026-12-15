@@ -39,6 +39,8 @@ export default async function ProductionOrderPage({ params }: PageProps<"/produc
     </form>
   );
 
+  const [qs] = o.quoteId ? await db.select({ status: schema.quotes.status }).from(schema.quotes).where(eq(schema.quotes.id, o.quoteId)) : [];
+  const quoteApproved = qs?.status === "APROVADO";
   return (
     <>
       <PageHeader
@@ -47,6 +49,12 @@ export default async function ProductionOrderPage({ params }: PageProps<"/produc
         actions={<><Link href="/producao" className="btn-secondary">← Quadro</Link><Link href={`/producao/${o.id}/imprimir`} className="btn-secondary">Ficha para a oficina</Link></>}
       />
 
+      {o.status === "CANCELADO" && quoteApproved && (
+        <p className="mb-4 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          A ordem está cancelada, mas o orçamento continua aprovado e com cobranças em aberto.{" "}
+          <Link href={`/orcamentos/${o.quoteId}/cancelar?status=CANCELADO`} className="font-medium underline">Cancelar o pedido inteiro</Link>
+        </p>
+      )}
       <div className="mb-6 flex flex-wrap items-center gap-2">
         {prev && o.status !== "CANCELADO" && move(prev, `← ${PRODUCTION_STATUS_LABEL[prev]}`)}
         {next && o.status !== "CANCELADO" && move(next, `${PRODUCTION_STATUS_LABEL[next]} →`, true)}
@@ -56,7 +64,14 @@ export default async function ProductionOrderPage({ params }: PageProps<"/produc
           <form action={issueNow}><input type="hidden" name="id" value={o.id} /><button className="btn-secondary">Dar baixa nos insumos agora</button></form>
         )}
         {!["ENTREGUE", "CANCELADO"].includes(o.status) && (
-          <form action={cancelProduction}><input type="hidden" name="id" value={o.id} /><button className="btn-danger">Cancelar ordem</button></form>
+          o.quoteId ? (
+            <>
+              <form action={cancelProduction}><input type="hidden" name="id" value={o.id} /><button className="btn-secondary" title="Cancela só a produção; o orçamento e as cobranças continuam">Cancelar só a ordem</button></form>
+              <Link href={`/orcamentos/${o.quoteId}/cancelar?status=CANCELADO`} className="btn-danger">Cancelar o pedido inteiro</Link>
+            </>
+          ) : (
+            <form action={cancelProduction}><input type="hidden" name="id" value={o.id} /><button className="btn-danger">Cancelar ordem</button></form>
+          )
         )}
       </div>
 

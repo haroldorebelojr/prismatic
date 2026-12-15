@@ -1,6 +1,6 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { dateBR, money } from "./format";
 import { createOutsourcedPayables, createQuoteReceivables } from "./finance-server";
@@ -53,7 +53,42 @@ export async function quoteEmailDraft(quoteId: number, baseUrl: string) {
 /** Aprovação (pelo sistema ou pelo cliente no link): OP, contas a receber e terceirizados. */
 export async function approveQuoteTx(tx: Tx, quoteId: number, userId: number | null) {
   await tx.update(schema.quotes).set({ status: "APROVADO", approvedAt: new Date(), updatedAt: new Date() }).where(eq(schema.quotes.id, quoteId));
-  await createProductionOrderFromQuote(tx, quoteId);
+  const opId = await createProductionOrderFromQuote(tx, quoteId);
+  // aprovado de novo depois de cancelado: a OP volta para a fila
+  await tx
+    .update(schema.productionOrders)
+    .set({ status: "AGUARDANDO", updatedAt: new Date() })
+    .where(and(eq(schema.productionOrders.id, opId), eq(schema.productionOrders.status, "CANCELADO")));
   await createQuoteReceivables(tx, quoteId, userId);
+  await settleReapproval(tx, quoteId, userId);
   await createOutsourcedPayables(tx, quoteId, userId);
+}
+
+/** Reaprovado depois de cancelado: devolução ainda não feita some e o que falta receber volta a ser cobrado. */
+async function settleReapproval(tx: Tx, quoteId: number, userId: number | null) {
+  const fe = schema.financialEntries;
+  await tx.update(fe).set({ status: "CANCELADO" }).where(and(eq(fe.quoteId, quoteId), eq(fe.category, "Devoluções"), eq(fe.status, "ABERTO")));
+  // comissão dos pagamentos que continuam valendo volta a ser devida
+  await tx
+    .update(fe)
+    .set({ status: "ABERTO" })
+    .where(and(eq(fe.quoteId, quoteId), eq(fe.category, "Comissões"), eq(fe.status, "CANCELADO"), eq(fe.paidAmount, "0"), sql`${fe.sourcePaymentId} in (select id from financial_payments)`));
+  const [q] = await tx.select().from(schema.quotes).where(eq(schema.quotes.id, quoteId));
+  const [{ billed }] = await tx
+    .select({ billed: sql<string>`coalesce(sum(${fe.amount}), 0)` })
+    .from(fe)
+    .where(and(eq(fe.quoteId, quoteId), eq(fe.type, "RECEBER"), ne(fe.status, "CANCELADO")));
+  const missing = Math.round((Number(q.total) - Number(billed)) * 100) / 100;
+  if (missing <= 0.01 || Number(billed) === 0) return;
+  const [op] = await tx.select({ due: schema.productionOrders.dueDate }).from(schema.productionOrders).where(eq(schema.productionOrders.quoteId, quoteId));
+  await tx.insert(fe).values({
+    type: "RECEBER",
+    description: `Orçamento ${q.number}: saldo (reaprovado)`,
+    category: "Vendas",
+    amount: String(missing),
+    dueDate: op?.due ?? new Date().toISOString().slice(0, 10),
+    customerId: q.customerId,
+    quoteId,
+    createdById: userId,
+  });
 }
