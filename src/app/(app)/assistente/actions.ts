@@ -4,14 +4,14 @@ import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 import { todayISO } from "@/lib/format";
 import { READ_TOOLS } from "@/lib/ai/data-tools";
 import { assistantSystem } from "@/lib/ai/prompts";
 import { aiConfigured, runAgent, type AgentMessage } from "@/lib/ai/run";
 
 export async function sendMessage(_prev: { error?: string } | undefined, f: FormData) {
-  const user = await requireUser();
+  const user = await requireRole("ADMIN");
   const text = String(f.get("text") ?? "").trim();
   let id = Number(f.get("conversationId") || 0);
   if (!text) return { error: "Escreva a pergunta." };
@@ -42,7 +42,7 @@ export async function sendMessage(_prev: { error?: string } | undefined, f: Form
 }
 
 export async function deleteConversation(f: FormData) {
-  const user = await requireUser();
+  const user = await requireRole("ADMIN");
   await db.delete(schema.aiConversations).where(and(eq(schema.aiConversations.id, Number(f.get("id"))), eq(schema.aiConversations.userId, user.id)));
   revalidatePath("/assistente");
   redirect("/assistente");

@@ -11,8 +11,12 @@ import { ENTRY_STATUS_COLOR, ENTRY_STATUS_LABEL, PRODUCTION_STATUS_COLOR, PRODUC
 import { customerFiscalGaps, productFiscalGaps } from "@/lib/fiscal";
 import { inArray } from "drizzle-orm";
 import { Attachments } from "@/components/attachments";
+import { requireUser } from "@/lib/auth";
+import { canSeeQuote, seesCosts } from "@/lib/permissions";
 
 export default async function QuotePage({ params }: PageProps<"/orcamentos/[id]">) {
+  const user = await requireUser();
+  const costs = seesCosts(user.role);
   const { id } = await params;
   const [row] = await db
     .select({ q: schema.quotes, c: schema.customers })
@@ -21,6 +25,9 @@ export default async function QuotePage({ params }: PageProps<"/orcamentos/[id]"
     .where(eq(schema.quotes.id, Number(id)));
   if (!row) notFound();
   const { q, c } = row;
+  if (!canSeeQuote(user, q)) notFound();
+  // operador não mexe em orçamento aprovado ou cancelado
+  const locked = !costs && ["APROVADO", "CANCELADO"].includes(q.status);
   const items = await db.select().from(schema.quoteItems).where(eq(schema.quoteItems.quoteId, q.id)).orderBy(asc(schema.quoteItems.position));
   const profit = Number(q.total) - Number(q.totalCost);
   const [partner] = q.partnerId ? await db.select().from(schema.partners).where(eq(schema.partners.id, q.partnerId)) : [];
@@ -42,7 +49,7 @@ export default async function QuotePage({ params }: PageProps<"/orcamentos/[id]"
           <>
             <Link href={`/orcamentos/${q.id}/imprimir`} className="btn-secondary">Imprimir / PDF</Link>
             <Link href={`/orcamentos/${q.id}/email`} className="btn-primary">Enviar por e-mail</Link>
-            <Link href={`/orcamentos/${q.id}/editar`} className="btn-primary">Editar</Link>
+            {!locked && <Link href={`/orcamentos/${q.id}/editar`} className="btn-primary">Editar</Link>}
           </>
         }
       />
@@ -50,10 +57,10 @@ export default async function QuotePage({ params }: PageProps<"/orcamentos/[id]"
       {op ? (
         <div className="card mb-6 flex flex-wrap items-center gap-3 p-4 text-sm">
           <span className="text-slate-500">Produção:</span>
-          <Link href={`/producao/${op.id}`} className="font-medium text-indigo-700 hover:underline">Ordem de produção {op.number}</Link>
+          {costs ? <Link href={`/producao/${op.id}`} className="font-medium text-indigo-700 hover:underline">Ordem de produção {op.number}</Link> : <span className="font-medium">Ordem de produção {op.number}</span>}
           <Badge label={PRODUCTION_STATUS_LABEL[op.status]} color={PRODUCTION_STATUS_COLOR[op.status]} />
         </div>
-      ) : q.status === "APROVADO" ? (
+      ) : q.status === "APROVADO" && costs ? (
         <form action={createFromQuote} className="card mb-6 flex items-center gap-3 p-4 text-sm">
           <input type="hidden" name="quoteId" value={q.id} />
           <span className="text-slate-500">Aprovado, sem ordem de produção.</span>
@@ -90,19 +97,19 @@ export default async function QuotePage({ params }: PageProps<"/orcamentos/[id]"
       <div className="mb-6 grid gap-4 md:grid-cols-4">
         <div className="card p-4"><div className="text-xs text-slate-500">Cliente</div><Link href={`/clientes/${c.id}`} className="font-medium text-indigo-700 hover:underline">{c.name}</Link></div>
         <div className="card p-4"><div className="text-xs text-slate-500">Total</div><div className="text-lg font-semibold">{money(q.total)}</div></div>
-        <div className="card p-4"><div className="text-xs text-slate-500">Custo estimado</div><div className="text-lg font-semibold">{money(q.totalCost)}</div></div>
-        <div className="card p-4"><div className="text-xs text-slate-500">Resultado bruto</div><div className={`text-lg font-semibold ${profit < 0 ? "text-rose-700" : "text-emerald-700"}`}>{money(profit)}</div></div>
+        {costs && <div className="card p-4"><div className="text-xs text-slate-500">Custo estimado</div><div className="text-lg font-semibold">{money(q.totalCost)}</div></div>}
+        {costs && <div className="card p-4"><div className="text-xs text-slate-500">Resultado bruto</div><div className={`text-lg font-semibold ${profit < 0 ? "text-rose-700" : "text-emerald-700"}`}>{money(profit)}</div></div>}
       </div>
 
       <div className="card mb-6 overflow-x-auto">
         <table className="table">
-          <thead><tr><th>Item</th><th>Tipo</th><th>Medidas</th><th className="text-right">Qtd</th><th className="text-right">Custo un.</th><th className="text-right">Preço un.</th><th className="text-right">Total</th></tr></thead>
+          <thead><tr><th>Item</th><th>Tipo</th><th>Medidas</th><th className="text-right">Qtd</th>{costs && <th className="text-right">Custo un.</th>}<th className="text-right">Preço un.</th><th className="text-right">Total</th></tr></thead>
           <tbody>
             {items.map((it) => (
               <tr key={it.id}>
                 <td>
                   <div className="font-medium">{it.description}</div>
-                  <details className="text-xs text-slate-500">
+                  {costs && <details className="text-xs text-slate-500">
                     <summary className="cursor-pointer">Insumos e tempos</summary>
                     <ul className="mt-1 space-y-0.5">
                       {it.materials.map((m, i) => <li key={i}>{m.name}: {number(m.consumption)} {UNIT_LABEL[m.unit]} × {money(m.unitCost)} = {money(m.cost)}</li>)}
@@ -110,7 +117,7 @@ export default async function QuotePage({ params }: PageProps<"/orcamentos/[id]"
                       {Number(it.extraCost) > 0 && <li>Custos extras: {money(it.extraCost)}</li>}
                       {Number(it.passThroughCost) > 0 && <li>Repasse (equipamento e taxas): {money(it.passThroughCost)} com margem de {number(it.passThroughMarginPercent)}%</li>}
                     </ul>
-                  </details>
+                  </details>}
                 </td>
                 <td className="text-slate-600">{PRODUCT_TYPE_LABEL[it.type]}</td>
                 <td className="whitespace-nowrap text-slate-600">
@@ -118,16 +125,16 @@ export default async function QuotePage({ params }: PageProps<"/orcamentos/[id]"
                   {Number(it.linearM) > 0 && <div>{number(it.linearM)} m lineares</div>}
                 </td>
                 <td className="text-right">{number(it.quantity)}</td>
-                <td className="text-right text-slate-500">{money(it.unitCost)}</td>
+                {costs && <td className="text-right text-slate-500">{money(it.unitCost)}</td>}
                 <td className="text-right">{money(it.unitPrice)}</td>
                 <td className="text-right font-medium">{money(it.totalPrice)}</td>
               </tr>
             ))}
           </tbody>
           <tfoot className="text-sm">
-            <tr><td colSpan={6} className="text-right">Subtotal</td><td className="text-right">{money(q.subtotal)}</td></tr>
-            {Number(q.discount) > 0 && <tr><td colSpan={6} className="text-right">Desconto</td><td className="text-right">− {money(q.discount)}</td></tr>}
-            <tr><td colSpan={6} className="text-right font-semibold">Total</td><td className="text-right font-semibold">{money(q.total)}</td></tr>
+            <tr><td colSpan={costs ? 6 : 5} className="text-right">Subtotal</td><td className="text-right">{money(q.subtotal)}</td></tr>
+            {Number(q.discount) > 0 && <tr><td colSpan={costs ? 6 : 5} className="text-right">Desconto</td><td className="text-right">− {money(q.discount)}</td></tr>}
+            <tr><td colSpan={costs ? 6 : 5} className="text-right font-semibold">Total</td><td className="text-right font-semibold">{money(q.total)}</td></tr>
           </tfoot>
         </table>
       </div>
@@ -140,9 +147,9 @@ export default async function QuotePage({ params }: PageProps<"/orcamentos/[id]"
       {partner && (
         <div className="card mb-6 p-4 text-sm">
           <span className="text-slate-500">Indicado por</span>{" "}
-          <Link href={`/parceiros/${partner.id}`} className="font-medium text-indigo-700 hover:underline">{partner.name}</Link>
-          {partner.kind ? ` (${partner.kind})` : ""} · comissão de {number(q.partnerCommissionPercent)}% ={" "}
-          <b>{money((Number(q.total) * Number(q.partnerCommissionPercent)) / 100)}</b>, paga à medida que o cliente pagar
+          {costs ? <Link href={`/parceiros/${partner.id}`} className="font-medium text-indigo-700 hover:underline">{partner.name}</Link> : <span className="font-medium">{partner.name}</span>}
+          {partner.kind ? ` (${partner.kind})` : ""}
+          {costs && <> · comissão de {number(q.partnerCommissionPercent)}% = <b>{money((Number(q.total) * Number(q.partnerCommissionPercent)) / 100)}</b>, paga à medida que o cliente pagar</>}
         </div>
       )}
       {q.notes && <div className="card mb-6 whitespace-pre-line p-4 text-sm"><div className="mb-1 text-xs text-slate-500">Observações para o cliente</div>{q.notes}</div>}
@@ -150,7 +157,8 @@ export default async function QuotePage({ params }: PageProps<"/orcamentos/[id]"
 
       <div className="card flex flex-wrap items-center gap-2 p-4">
         <span className="mr-2 text-sm text-slate-500">Mudar status:</span>
-        {(["ENVIADO", "APROVADO", "RECUSADO", "CANCELADO", "RASCUNHO"] as const).filter((s) => s !== q.status).map((s) => (
+        {locked && <span className="text-sm text-slate-500">Orçamento {QUOTE_STATUS_LABEL[q.status].toLowerCase()}: só um gestor pode mudar o status.</span>}
+        {!locked && (["ENVIADO", "APROVADO", "RECUSADO", "CANCELADO", "RASCUNHO"] as const).filter((s) => s !== q.status).map((s) => (
           <form key={s} action={setQuoteStatus}>
             <input type="hidden" name="id" value={q.id} />
             <input type="hidden" name="status" value={s} />
@@ -159,7 +167,7 @@ export default async function QuotePage({ params }: PageProps<"/orcamentos/[id]"
         ))}
         <span className="flex-1" />
         <form action={duplicateQuote}><input type="hidden" name="id" value={q.id} /><button className="btn-secondary">Duplicar</button></form>
-        <form action={deleteQuote}><input type="hidden" name="id" value={q.id} /><button className="btn-danger">Excluir</button></form>
+        {costs && <form action={deleteQuote}><input type="hidden" name="id" value={q.id} /><button className="btn-danger">Excluir</button></form>}
       </div>
     </>
   );

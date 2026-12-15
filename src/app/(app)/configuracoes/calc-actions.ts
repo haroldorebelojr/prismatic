@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db, schema } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 
 const n = z.number().finite().min(0);
 const id = z.number().int().positive().nullable();
@@ -47,7 +47,7 @@ const InstallConfig = z.object({
 });
 
 async function guard() {
-  const user = await requireUser();
+  const user = await requireRole("ADMIN");
   if (user.role !== "ADMIN") return "Somente administradores podem alterar as configurações.";
   return null;
 }

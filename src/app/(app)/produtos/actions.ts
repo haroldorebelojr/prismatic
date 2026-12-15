@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db, schema } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 import { formatNcm, onlyDigits } from "@/lib/fiscal";
 import { parseDecimal } from "@/lib/format";
 
@@ -19,7 +19,7 @@ const Lines = z.array(
 const TYPES = schema.productType.enumValues;
 
 export async function saveProduct(_prev: { error?: string } | undefined, f: FormData) {
-  await requireUser();
+  await requireRole("ADMIN");
   const name = String(f.get("name") ?? "").trim();
   const type = String(f.get("type")) as (typeof TYPES)[number];
   if (!name) return { error: "Informe o nome do produto." };

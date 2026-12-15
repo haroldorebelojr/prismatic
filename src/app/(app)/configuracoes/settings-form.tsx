@@ -37,6 +37,7 @@ export function SettingsForm({ s }: { s: S }) {
         <Field label="Margem de lucro padrão (%)"><input name="marginPercent" inputMode="decimal" defaultValue={n("marginPercent")} className="input" /></Field>
         <Field label="Impostos sobre a venda (%)" hint="Ex.: Simples Nacional"><input name="taxPercent" inputMode="decimal" defaultValue={n("taxPercent")} className="input" /></Field>
         <Field label="Comissão de venda (%)"><input name="commissionPercent" inputMode="decimal" defaultValue={n("commissionPercent")} className="input" /></Field>
+        <Field label="Desconto máximo do operador (%)" hint="Quanto um operador de orçamento pode dar de desconto sem um gestor"><input name="operatorMaxDiscountPercent" inputMode="decimal" defaultValue={n("operatorMaxDiscountPercent")} className="input" /></Field>
         <p className="text-sm text-slate-500 md:col-span-3">
           Preço = custo ÷ (1 − (margem + impostos + comissão) ÷ 100). Assim a margem é sobre o preço de venda, já descontados impostos e comissão.
         </p>

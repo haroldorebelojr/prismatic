@@ -2,11 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireUser } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 import { runCancel, type CancelChoice } from "@/lib/quote-cancel";
 
 export async function confirmCancel(f: FormData) {
-  const user = await requireUser();
+  const user = await requireRole("ADMIN");
   const id = Number(f.get("id"));
   const status = String(f.get("status")) as CancelChoice["status"];
   if (!["CANCELADO", "RECUSADO", "RASCUNHO", "ENVIADO"].includes(status)) return;

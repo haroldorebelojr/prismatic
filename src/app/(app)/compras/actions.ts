@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db, schema } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 import { parseDecimal } from "@/lib/format";
 import { nextNumber, purchaseTotal, receivePurchase } from "@/lib/operations-server";
 import { syncPurchasePayable } from "@/lib/finance-server";
@@ -22,7 +22,7 @@ const Purchase = z.object({
 });
 
 export async function savePurchase(value: unknown): Promise<{ error?: string } | undefined> {
-  const user = await requireUser();
+  const user = await requireRole("ADMIN");
   const parsed = Purchase.safeParse(value);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Dados inválidos." };
   const p = parsed.data;
@@ -51,7 +51,7 @@ export async function savePurchase(value: unknown): Promise<{ error?: string } |
 }
 
 export async function setPurchaseStatus(f: FormData) {
-  const user = await requireUser();
+  const user = await requireRole("ADMIN");
   const id = Number(f.get("id"));
   const status = String(f.get("status"));
   const [po] = await db.select({ status: schema.purchaseOrders.status }).from(schema.purchaseOrders).where(eq(schema.purchaseOrders.id, id));
@@ -77,7 +77,7 @@ export async function setPurchaseStatus(f: FormData) {
 }
 
 export async function deletePurchase(f: FormData) {
-  await requireUser();
+  await requireRole("ADMIN");
   const id = Number(f.get("id"));
   await db.delete(schema.purchaseOrders).where(and(eq(schema.purchaseOrders.id, id), eq(schema.purchaseOrders.status, "RASCUNHO")));
   revalidatePath("/compras");
@@ -85,7 +85,7 @@ export async function deletePurchase(f: FormData) {
 }
 
 export async function receiveItems(_prev: { error?: string } | undefined, f: FormData) {
-  const user = await requireUser();
+  const user = await requireRole("ADMIN");
   const id = Number(f.get("id"));
   const lines = [...f.keys()]
     .filter((k) => k.startsWith("qty_"))
@@ -111,7 +111,7 @@ export async function receiveItems(_prev: { error?: string } | undefined, f: For
 
 /** Cria rascunhos de pedido a partir da sugestão, um por fornecedor. */
 export async function createFromSuggestion(_prev: { error?: string } | undefined, f: FormData) {
-  const user = await requireUser();
+  const user = await requireRole("ADMIN");
   const picked = f.getAll("pick").map(Number);
   if (!picked.length) return { error: "Marque ao menos um insumo." };
   const mats = await db.select().from(schema.materials).where(inArray(schema.materials.id, picked));

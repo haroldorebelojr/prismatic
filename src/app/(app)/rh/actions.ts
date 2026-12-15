@@ -4,7 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 import { payrollDueDate } from "@/lib/finance";
 import { monthLabel, parseDecimal } from "@/lib/format";
 
@@ -12,7 +12,7 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
 export async function saveEmployee(_prev: { error?: string } | undefined, f: FormData) {
-  await requireUser();
+  await requireRole("ADMIN");
   const id = Number(f.get("id") || 0);
   const name = str(f, "name");
   if (!name) return { error: "Informe o nome." };
@@ -39,7 +39,7 @@ export async function saveEmployee(_prev: { error?: string } | undefined, f: For
 
 /** Apontamento de horas (em uma OP, numa entrega/instalação ou avulso). */
 export async function addTime(_prev: { error?: string; ok?: boolean } | undefined, f: FormData) {
-  await requireUser();
+  await requireRole("ADMIN");
   const employeeId = Number(f.get("employeeId") || 0);
   const date = str(f, "date");
   const hours = parseDecimal(f.get("hours"));
@@ -58,7 +58,7 @@ export async function addTime(_prev: { error?: string; ok?: boolean } | undefine
 }
 
 export async function deleteTime(f: FormData) {
-  await requireUser();
+  await requireRole("ADMIN");
   const [t] = await db.delete(schema.timeEntries).where(eq(schema.timeEntries.id, Number(f.get("id")))).returning();
   revalidatePath("/rh", "layout");
   if (t?.productionOrderId) revalidatePath(`/producao/${t.productionOrderId}`);
@@ -67,7 +67,7 @@ export async function deleteTime(f: FormData) {
 
 /** Lança a folha do mês em Contas a pagar (uma por funcionário ativo; não duplica). */
 export async function generatePayroll(f: FormData) {
-  const user = await requireUser();
+  const user = await requireRole("ADMIN");
   const month = str(f, "month");
   if (!/^\d{4}-\d{2}$/.test(month)) return;
   const label = monthLabel(month);

@@ -3,7 +3,7 @@
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db, schema } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 import { mailConfigured, sendMail } from "@/lib/mail";
 import { textToHtml, validEmail } from "@/lib/quote-email";
 
@@ -20,7 +20,7 @@ async function markSent(quoteId: number) {
 export type SendState = { error?: string; sent?: boolean } | undefined;
 
 export async function sendQuoteEmail(_prev: SendState, f: FormData): Promise<SendState> {
-  await requireUser();
+  await requireRole("ADMIN", "VENDAS");
   const quoteId = Number(f.get("quoteId"));
   const to = String(f.get("to") ?? "").split(/[;,]/).map((s) => s.trim()).filter(Boolean);
   const subject = String(f.get("subject") ?? "").trim();
@@ -42,6 +42,6 @@ export async function sendQuoteEmail(_prev: SendState, f: FormData): Promise<Sen
 
 /** Quando o usuário mandou pelo próprio Gmail/cliente de e-mail. */
 export async function markQuoteSent(f: FormData) {
-  await requireUser();
+  await requireRole("ADMIN", "VENDAS");
   await markSent(Number(f.get("quoteId")));
 }

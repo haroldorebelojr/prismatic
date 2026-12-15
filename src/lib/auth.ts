@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { SESSION_COOKIE, signSession, verifySession } from "./session";
+import { HOME, type Role } from "./permissions";
 
 export async function createSession(userId: number) {
   const token = await signSession(userId);
@@ -35,5 +36,12 @@ export async function getCurrentUser() {
 export async function requireUser() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+  return user;
+}
+
+/** Exige um dos perfis; quem não tem permissão volta para a sua página inicial. */
+export async function requireRole(...roles: Role[]) {
+  const user = await requireUser();
+  if (!roles.includes(user.role)) redirect(HOME[user.role]);
   return user;
 }

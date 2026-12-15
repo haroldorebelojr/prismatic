@@ -4,7 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 import { parseDecimal } from "@/lib/format";
 import { LETTER_PARTS } from "@/lib/calc-config";
 import { moveStock } from "@/lib/operations-server";
@@ -12,7 +12,7 @@ import { moveStock } from "@/lib/operations-server";
 const UNITS = ["M2", "M", "UN", "KG", "L"] as const;
 
 export async function saveMaterial(_prev: { error?: string } | undefined, f: FormData) {
-  const user = await requireUser();
+  const user = await requireRole("ADMIN", "PRODUCAO");
   const name = String(f.get("name") ?? "").trim();
   const category = String(f.get("category") ?? "").trim();
   const unit = String(f.get("unit") ?? "") as (typeof UNITS)[number];
@@ -48,7 +48,7 @@ export async function saveMaterial(_prev: { error?: string } | undefined, f: For
 }
 
 export async function deleteMaterial(f: FormData) {
-  await requireUser();
+  await requireRole("ADMIN", "PRODUCAO");
   const id = Number(f.get("id"));
   const used = await db.execute(
     sql`select 1 from products where materials @> ${JSON.stringify([{ materialId: id }])}::jsonb limit 1`,

@@ -94,7 +94,12 @@ const QuotePayload = z.object({
 });
 export type QuotePayload = z.input<typeof QuotePayload>;
 
-export async function persistQuote(payload: QuotePayload, userId: number): Promise<{ error: string } | { id: number }> {
+export async function persistQuote(
+  payload: QuotePayload,
+  userId: number,
+  /** limites do operador de orçamento: desconto máximo (% do subtotal) */
+  opts: { maxDiscountPercent?: number } = {},
+): Promise<{ error: string } | { id: number }> {
   const parsed = QuotePayload.safeParse(payload);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Dados inválidos." };
   const q = parsed.data;
@@ -149,6 +154,8 @@ export async function persistQuote(payload: QuotePayload, userId: number): Promi
     return { it, result };
   });
   const totals = quoteTotals(priced.map((p) => p.result), q.discount);
+  if (opts.maxDiscountPercent != null && totals.discount > (totals.subtotal * opts.maxDiscountPercent) / 100 + 0.005)
+    return { error: `Seu perfil pode dar até ${String(opts.maxDiscountPercent).replace(".", ",")}% de desconto. Peça a um gestor para dar mais.` };
 
   const values = {
     customerId: q.customerId,

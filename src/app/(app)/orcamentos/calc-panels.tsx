@@ -25,6 +25,10 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
+function LimitedNote() {
+  return <p className="text-sm text-slate-500">O preço já vem calculado com os valores definidos pelo gestor. Custos e margens ficam visíveis só para gestores.</p>;
+}
+
 function Warnings({ list }: { list: string[] }) {
   if (!list.length) return null;
   return (
@@ -35,7 +39,7 @@ function Warnings({ list }: { list: string[] }) {
 }
 
 export function LetterPanel({
-  input, onChange, result, cfg, materials, price, settings, marginPercent,
+  input, onChange, result, cfg, materials, price, settings, marginPercent, limited = false,
 }: {
   input: LetterInput;
   onChange: (patch: Partial<LetterInput>) => void;
@@ -45,6 +49,7 @@ export function LetterPanel({
   price: ItemResult;
   settings: PricingSettings;
   marginPercent: number;
+  limited?: boolean;
 }) {
   const unitPrice = price.unitPrice;
   const fabrication: Fabrication = input.fabrication ?? "LASER";
@@ -60,7 +65,7 @@ export function LetterPanel({
   const matSelect = (part: LetterPart, value: number | null, set: (id: number | null) => void) => (
     <select value={value ?? ""} onChange={(e) => set(e.target.value ? Number(e.target.value) : null)} className="input">
       <option value="">Nenhum</option>
-      {optionsFor(part, value).map((m) => <option key={m.id} value={m.id}>{m.name} ({money(m.unitCost)}/{UNIT_LABEL[m.unit]})</option>)}
+      {optionsFor(part, value).map((m) => <option key={m.id} value={m.id}>{limited ? m.name : `${m.name} (${money(m.unitCost)}/${UNIT_LABEL[m.unit]})`}</option>)}
     </select>
   );
   const setFabrication = (f: Fabrication) =>
@@ -115,21 +120,21 @@ export function LetterPanel({
         <Stat label="Módulos LED" value={String(result.ledModules)} />
         <Stat label="Consumo" value={`${Math.round(result.watts)} W`} />
         {result.printKg > 0 && <Stat label="Filamento" value={`${number(result.printKg)} kg`} />}
-        {result.printKg > 0 && <Stat label="Impressora" value={`${hours(result.printMinutes)} · ${money(result.printCost)}`} />}
+        {result.printKg > 0 && <Stat label="Impressora" value={limited ? hours(result.printMinutes) : `${hours(result.printMinutes)} · ${money(result.printCost)}`} />}
         <Stat label="Por letra" value={money(perLetter)} />
         <Stat label="Por cm de altura" value={money(perCm)} />
       </div>
       <Warnings list={warnings} />
       <GuideBox
         diagram={<LetterDiagram input={input} result={result} cfg={cfg} />}
-        steps={<LetterSteps input={input} result={result} cfg={cfg} price={price} settings={settings} marginPercent={marginPercent} />}
+        steps={limited ? <LimitedNote /> : <LetterSteps input={input} result={result} cfg={cfg} price={price} settings={settings} marginPercent={marginPercent} />}
       />
     </div>
   );
 }
 
 export function InstallPanel({
-  input, onChange, result, cfg, price, settings, marginPercent, passMarginPercent,
+  input, onChange, result, cfg, price, settings, marginPercent, passMarginPercent, limited = false,
 }: {
   input: InstallInput;
   onChange: (patch: Partial<InstallInput>) => void;
@@ -139,6 +144,7 @@ export function InstallPanel({
   settings: PricingSettings;
   marginPercent: number;
   passMarginPercent: number;
+  limited?: boolean;
 }) {
   return (
     <div className="mt-4 space-y-4 rounded-lg border border-amber-100 bg-amber-50/40 p-4">
@@ -183,17 +189,21 @@ export function InstallPanel({
         <Stat label="Tempo base" value={hours(result.baseMinutes)} />
         <Stat label="Horas da equipe" value={hours(result.workMinutes)} />
         <Stat label="Viagem" value={hours(result.travelMinutes)} />
-        <Stat label="Veículo" value={money(result.travelCost)} />
-        <Stat label="Fixação + elétrica" value={money(result.fixingCost + result.electricalCost)} />
-        <Stat label="EPI e seguro" value={money(result.epiCost)} />
-        <Stat label="Equipamento" value={money(result.equipmentCost)} />
-        <Stat label="Repasse total" value={money(result.passThroughCost)} />
+        {!limited && (
+          <>
+            <Stat label="Veículo" value={money(result.travelCost)} />
+            <Stat label="Fixação + elétrica" value={money(result.fixingCost + result.electricalCost)} />
+            <Stat label="EPI e seguro" value={money(result.epiCost)} />
+            <Stat label="Equipamento" value={money(result.equipmentCost)} />
+            <Stat label="Repasse total" value={money(result.passThroughCost)} />
+          </>
+        )}
       </div>
-      <p className="text-xs text-slate-500">Equipamento e taxas entram com margem de repasse de {number(cfg.passThroughMarginPercent)}%; o resto com a margem do item.</p>
+      {!limited && <p className="text-xs text-slate-500">Equipamento e taxas entram com margem de repasse de {number(cfg.passThroughMarginPercent)}%; o resto com a margem do item.</p>}
       <Warnings list={result.warnings} />
       <GuideBox
         diagram={<InstallDiagram input={input} result={result} cfg={cfg} />}
-        steps={<InstallSteps input={input} result={result} cfg={cfg} price={price} settings={settings} marginPercent={marginPercent} passMarginPercent={passMarginPercent} />}
+        steps={limited ? <LimitedNote /> : <InstallSteps input={input} result={result} cfg={cfg} price={price} settings={settings} marginPercent={marginPercent} passMarginPercent={passMarginPercent} />}
       />
     </div>
   );

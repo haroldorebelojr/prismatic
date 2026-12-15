@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 
 const s = (f: FormData, k: string) => {
   const v = String(f.get(k) ?? "").trim();
@@ -12,7 +12,7 @@ const s = (f: FormData, k: string) => {
 };
 
 export async function savePartner(_prev: { error?: string } | undefined, f: FormData) {
-  await requireUser();
+  await requireRole("ADMIN");
   const name = s(f, "name");
   if (!name) return { error: "Informe o nome do parceiro." };
   const pct = Number(f.get("commissionPercent") || 0);
@@ -36,7 +36,7 @@ export async function savePartner(_prev: { error?: string } | undefined, f: Form
 }
 
 export async function deletePartner(f: FormData) {
-  await requireUser();
+  await requireRole("ADMIN");
   const id = Number(f.get("id"));
   const [q] = await db.select({ id: schema.quotes.id }).from(schema.quotes).where(eq(schema.quotes.partnerId, id)).limit(1);
   if (q) redirect(`/parceiros/${id}?erro=possui-orcamentos`);

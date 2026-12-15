@@ -71,6 +71,13 @@
       "when": 1797304062167,
       "tag": "0009_pix_empresa",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797355067826,
+      "tag": "0010_usuarios_menu_permissoes",
+      "breakpoints": true
     }
   ]
 }

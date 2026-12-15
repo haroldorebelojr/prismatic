@@ -68,9 +68,13 @@ type Props = {
   calcConfig: { letter: LetterConfig; install: InstallConfig };
   partners: { id: number; name: string; kind: string | null; commissionPercent: string }[];
   suppliers: { id: number; name: string }[];
+  /** Operador de orçamento: não vê custos, margens nem comissões. */
+  limited?: boolean;
+  /** Desconto máximo (% do subtotal) para o perfil; null = sem limite. */
+  maxDiscountPercent?: number | null;
 };
 
-export function QuoteEditor({ initial, customers, products, materials, settings: baseSettings, calcConfig, partners, suppliers }: Props) {
+export function QuoteEditor({ initial, customers, products, materials, settings: baseSettings, calcConfig, partners, suppliers, limited = false, maxDiscountPercent = null }: Props) {
   const [q, setQ] = useState(initial);
   // a comissão do parceiro entra no preço, como a comissão de venda
   const settings = { ...baseSettings, partnerCommissionPercent: q.partnerId ? q.partnerCommissionPercent : 0 };
@@ -298,7 +302,7 @@ export function QuoteEditor({ initial, customers, products, materials, settings:
               <option value="">Ninguém</option>
               {partners.map((p) => <option key={p.id} value={p.id}>{p.name}{p.kind ? ` (${p.kind})` : ""}</option>)}
             </select>
-            {q.partnerId && <div className="w-24 shrink-0">{numInput(q.partnerCommissionPercent, (n) => setQ({ ...q, partnerCommissionPercent: n }), { title: "Comissão (%)", max: 50 })}</div>}
+            {q.partnerId && !limited && <div className="w-24 shrink-0">{numInput(q.partnerCommissionPercent, (n) => setQ({ ...q, partnerCommissionPercent: n }), { title: "Comissão (%)", max: 50 })}</div>}
           </div>
         </Field>
       </div>
@@ -348,7 +352,7 @@ export function QuoteEditor({ initial, customers, products, materials, settings:
               <div className="rounded-md bg-indigo-50 p-3 md:col-span-4">
                 <div className="text-xs text-indigo-700">Preço unitário · total</div>
                 <div className="text-lg font-semibold text-indigo-900">{money(r.unitPrice)} · {money(r.totalPrice)}</div>
-                <div className="text-xs text-slate-500">Custo {money(r.unitCost)} / un{it.calc ? "" : ` · área ${number(r.areaM2)} m²`}</div>
+                {limited ? (!it.calc && <div className="text-xs text-slate-500">Área {number(r.areaM2)} m²</div>) : <div className="text-xs text-slate-500">Custo {money(r.unitCost)} / un{it.calc ? "" : ` · área ${number(r.areaM2)} m²`}</div>}
               </div>
             </div>
 
@@ -362,6 +366,7 @@ export function QuoteEditor({ initial, customers, products, materials, settings:
                 price={r}
                 settings={settings}
                 marginPercent={views[idx].it.marginPercent}
+                limited={limited}
               />
             )}
             {it.calc?.kind === "INSTALACAO" && derived?.install && (
@@ -374,18 +379,19 @@ export function QuoteEditor({ initial, customers, products, materials, settings:
                 settings={settings}
                 marginPercent={views[idx].it.marginPercent}
                 passMarginPercent={views[idx].it.passThroughMarginPercent ?? calcConfig.install.passThroughMarginPercent}
+                limited={limited}
               />
             )}
 
-            {it.calc?.kind === "LOCACAO" && <RentalPanel input={it.calc.input} onChange={(patch) => updateCalc(it.key, patch)} price={r} partnerPercent={settings.partnerCommissionPercent} />}
-            {it.calc?.kind === "TERCEIRIZADO" && <OutsourcedPanel input={it.calc.input} onChange={(patch) => updateCalc(it.key, patch)} price={r} suppliers={suppliers} marginPercent={it.marginPercent} onMargin={(n) => updateItem(it.key, { marginPercent: n })} />}
-            {it.calc?.kind === "CORTE_TERCEIROS" && <CutServicePanel input={it.calc.input} onChange={(patch) => updateCalc(it.key, patch)} price={r} materials={materials} machineMinutes={views[idx].it.machineMinutes} />}
+            {it.calc?.kind === "LOCACAO" && <RentalPanel input={it.calc.input} onChange={(patch) => updateCalc(it.key, patch)} price={r} partnerPercent={settings.partnerCommissionPercent} limited={limited} />}
+            {it.calc?.kind === "TERCEIRIZADO" && <OutsourcedPanel input={it.calc.input} onChange={(patch) => updateCalc(it.key, patch)} price={r} suppliers={suppliers} marginPercent={it.marginPercent} onMargin={(n) => updateItem(it.key, { marginPercent: n })} limited={limited} />}
+            {it.calc?.kind === "CORTE_TERCEIROS" && <CutServicePanel input={it.calc.input} onChange={(patch) => updateCalc(it.key, patch)} price={r} materials={materials} machineMinutes={views[idx].it.machineMinutes} limited={limited} />}
 
-            <button type="button" className="mt-4 text-sm text-indigo-700 hover:underline" onClick={() => updateItem(it.key, { open: !it.open })}>
+            {!limited && <button type="button" className="mt-4 text-sm text-indigo-700 hover:underline" onClick={() => updateItem(it.key, { open: !it.open })}>
               {it.open ? "▾ Ocultar composição de custo" : "▸ Ver e ajustar composição de custo"}
-            </button>
+            </button>}
 
-            {it.open && (
+            {!limited && it.open && (
               <div className="mt-4 space-y-4 border-t border-slate-100 pt-4">
                 {it.calc ? (
                   <>
@@ -477,13 +483,22 @@ export function QuoteEditor({ initial, customers, products, materials, settings:
             <span>Desconto (R$)</span>
             <div className="w-36">{numInput(q.discount, (n) => setQ({ ...q, discount: n }))}</div>
           </div>
+          {maxDiscountPercent != null && (
+            <div className={`text-xs ${totals.subtotal > 0 && q.discount > (totals.subtotal * maxDiscountPercent) / 100 + 0.005 ? "text-rose-700" : "text-slate-500"}`}>
+              Seu perfil pode dar até {number(maxDiscountPercent)}% de desconto ({money((totals.subtotal * maxDiscountPercent) / 100)}).
+            </div>
+          )}
           <div className="flex justify-between border-t pt-2 text-lg font-semibold"><span>Total</span><span>{money(totals.total)}</span></div>
-          {q.partnerId && <div className="flex justify-between text-slate-500"><span>Comissão do parceiro ({number(q.partnerCommissionPercent)}%)</span><span>{money((totals.total * q.partnerCommissionPercent) / 100)}</span></div>}
-          <div className="flex justify-between text-slate-500"><span>Custo estimado</span><span>{money(totals.totalCost)}</span></div>
-          <div className="flex justify-between text-slate-500">
-            <span>Resultado bruto (antes de impostos e comissão)</span>
-            <span className={totals.profit < 0 ? "text-rose-700" : "text-emerald-700"}>{money(totals.profit)}</span>
-          </div>
+          {!limited && q.partnerId && <div className="flex justify-between text-slate-500"><span>Comissão do parceiro ({number(q.partnerCommissionPercent)}%)</span><span>{money((totals.total * q.partnerCommissionPercent) / 100)}</span></div>}
+          {!limited && (
+            <>
+              <div className="flex justify-between text-slate-500"><span>Custo estimado</span><span>{money(totals.totalCost)}</span></div>
+              <div className="flex justify-between text-slate-500">
+                <span>Resultado bruto (antes de impostos e comissão)</span>
+                <span className={totals.profit < 0 ? "text-rose-700" : "text-emerald-700"}>{money(totals.profit)}</span>
+              </div>
+            </>
+          )}
         </div>
       </div>
 

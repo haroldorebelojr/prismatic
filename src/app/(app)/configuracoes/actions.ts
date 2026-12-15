@@ -3,11 +3,11 @@
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db, schema } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 import { parseDecimal } from "@/lib/format";
 
 export async function saveSettings(_prev: { ok?: boolean; error?: string } | undefined, f: FormData) {
-  const user = await requireUser();
+  const user = await requireRole("ADMIN");
   if (user.role !== "ADMIN") return { error: "Somente administradores podem alterar as configurações." };
   const n = (k: string) => {
     const v = parseDecimal(f.get(k));
@@ -37,6 +37,7 @@ export async function saveSettings(_prev: { ok?: boolean; error?: string } | und
       marginPercent: String(margin),
       taxPercent: String(tax),
       commissionPercent: String(commission),
+      operatorMaxDiscountPercent: String(Math.min(100, n("operatorMaxDiscountPercent") ?? 5)),
       quoteValidityDays: Math.round(n("quoteValidityDays") ?? 15),
       quoteTerms: t("quoteTerms"),
       ...(t("quoteEmailSubject") ? { quoteEmailSubject: t("quoteEmailSubject")!.slice(0, 200) } : {}),

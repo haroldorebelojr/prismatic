@@ -43,7 +43,7 @@ export const QUOTE_STATUS_COLOR: Record<string, string> = {
   CANCELADO: "bg-zinc-200 text-zinc-600",
 };
 
-export const ROLE_LABEL: Record<string, string> = { ADMIN: "Administrador", VENDAS: "Vendas", PRODUCAO: "Produção" };
+export const ROLE_LABEL: Record<string, string> = { ADMIN: "Gestor", VENDAS: "Operador de orçamento", PRODUCAO: "Produção" };
 
 /** Aceita "12,50", "1.234,56" ou "12.5". Vazio vira null. */
 export function parseDecimal(v: FormDataEntryValue | null | undefined): number | null {

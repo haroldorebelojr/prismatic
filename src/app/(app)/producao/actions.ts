@@ -4,7 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 import { PRODUCTION_FLOW } from "@/lib/format";
 import { createProductionOrderFromQuote, issueMaterials, reverseMaterials } from "@/lib/operations-server";
 
@@ -19,7 +19,7 @@ function refresh(id?: number) {
 
 /** Avança ou volta uma etapa. Ao entrar em produção, dá baixa nos insumos. */
 export async function moveProduction(f: FormData) {
-  const user = await requireUser();
+  const user = await requireRole("ADMIN", "PRODUCAO");
   const id = Number(f.get("id"));
   const to = String(f.get("to")) as Status;
   await db.transaction(async (tx) => {
@@ -42,7 +42,7 @@ export async function moveProduction(f: FormData) {
 
 /** Cancela e devolve ao estoque o que já tinha sido baixado. */
 export async function cancelProduction(f: FormData) {
-  const user = await requireUser();
+  const user = await requireRole("ADMIN", "PRODUCAO");
   const id = Number(f.get("id"));
   await db.transaction(async (tx) => {
     await reverseMaterials(tx, id, user.id);
@@ -52,14 +52,14 @@ export async function cancelProduction(f: FormData) {
 }
 
 export async function issueNow(f: FormData) {
-  const user = await requireUser();
+  const user = await requireRole("ADMIN", "PRODUCAO");
   const id = Number(f.get("id"));
   await db.transaction((tx) => issueMaterials(tx, id, user.id));
   refresh(id);
 }
 
 export async function updateProduction(f: FormData) {
-  await requireUser();
+  await requireRole("ADMIN", "PRODUCAO");
   const id = Number(f.get("id"));
   const due = String(f.get("dueDate") ?? "");
   await db
@@ -75,7 +75,7 @@ export async function updateProduction(f: FormData) {
 }
 
 export async function toggleItemDone(f: FormData) {
-  await requireUser();
+  await requireRole("ADMIN", "PRODUCAO");
   const itemId = Number(f.get("itemId"));
   const [it] = await db
     .update(schema.productionOrderItems)
@@ -86,7 +86,7 @@ export async function toggleItemDone(f: FormData) {
 }
 
 export async function createFromQuote(f: FormData) {
-  await requireUser();
+  await requireRole("ADMIN", "PRODUCAO");
   const quoteId = Number(f.get("quoteId"));
   const id = await db.transaction((tx) => createProductionOrderFromQuote(tx, quoteId));
   refresh();

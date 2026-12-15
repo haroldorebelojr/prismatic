@@ -3,13 +3,13 @@
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db, schema } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 import { parseDecimal } from "@/lib/format";
 import { moveStock } from "@/lib/operations-server";
 
 /** Entrada avulsa, saída avulsa ou ajuste pela contagem (informa o saldo contado). */
 export async function addMovement(_prev: { error?: string; ok?: boolean } | undefined, f: FormData) {
-  const user = await requireUser();
+  const user = await requireRole("ADMIN", "PRODUCAO");
   const materialId = Number(f.get("materialId"));
   const kind = String(f.get("kind"));
   const value = parseDecimal(f.get("quantity"));

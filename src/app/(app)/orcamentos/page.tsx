@@ -1,18 +1,21 @@
 import Link from "next/link";
 import { and, desc, eq, ilike, or, type SQL } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { requireUser } from "@/lib/auth";
 import { Empty, LinkButton, PageHeader, StatusBadge } from "@/components/ui";
 import { dateBR, money, QUOTE_STATUS_LABEL } from "@/lib/format";
 
 export const metadata = { title: "Orçamentos" };
 
 export default async function QuotesPage({ searchParams }: PageProps<"/orcamentos">) {
+  const user = await requireUser();
   const sp = await searchParams;
   const status = typeof sp.status === "string" ? sp.status : "";
   const term = typeof sp.q === "string" ? sp.q.trim() : "";
   const q = schema.quotes;
   const c = schema.customers;
   const filters: SQL[] = [];
+  if (user.role === "VENDAS") filters.push(eq(q.createdById, user.id));
   if (status && status in QUOTE_STATUS_LABEL) filters.push(eq(q.status, status as (typeof schema.quoteStatus.enumValues)[number]));
   if (term) filters.push(or(ilike(c.name, `%${term}%`), ilike(q.title, `%${term}%`))!);
   const rows = await db

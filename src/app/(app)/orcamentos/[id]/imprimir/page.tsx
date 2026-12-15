@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { asc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { requireUser } from "@/lib/auth";
+import { canSeeQuote } from "@/lib/permissions";
 import { QuoteDocument } from "@/components/quote-document";
 import { getSettings } from "../../../produtos/queries";
 import { PrintButton } from "./print-button";
@@ -15,7 +17,8 @@ export default async function PrintQuotePage({ params }: PageProps<"/orcamentos/
     .from(schema.quotes)
     .innerJoin(schema.customers, eq(schema.customers.id, schema.quotes.customerId))
     .where(eq(schema.quotes.id, Number(id)));
-  if (!row) notFound();
+  const user = await requireUser();
+  if (!row || !canSeeQuote(user, row.q)) notFound();
   const { q, c } = row;
   const [items, s] = await Promise.all([
     db.select().from(schema.quoteItems).where(eq(schema.quoteItems.quoteId, q.id)).orderBy(asc(schema.quoteItems.position)),

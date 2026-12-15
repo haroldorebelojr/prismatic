@@ -2,13 +2,21 @@ import { desc, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
+import { canSeeQuote } from "@/lib/permissions";
 import { isImage, removeUpload } from "@/lib/uploads";
 import { AttachmentsUpload } from "./attachments-upload";
 
 async function deleteAttachment(f: FormData) {
   "use server";
-  await requireUser();
-  const [a] = await db.delete(schema.quoteAttachments).where(eq(schema.quoteAttachments.id, Number(f.get("id")))).returning();
+  const user = await requireUser();
+  const id = Number(f.get("id"));
+  const [row] = await db
+    .select({ createdById: schema.quotes.createdById })
+    .from(schema.quoteAttachments)
+    .innerJoin(schema.quotes, eq(schema.quotes.id, schema.quoteAttachments.quoteId))
+    .where(eq(schema.quoteAttachments.id, id));
+  if (!row || !canSeeQuote(user, row)) return;
+  const [a] = await db.delete(schema.quoteAttachments).where(eq(schema.quoteAttachments.id, id)).returning();
   if (a) await removeUpload(a.storedName);
   revalidatePath("/", "layout");
 }

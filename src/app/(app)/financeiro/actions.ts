@@ -4,7 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 import { addMonths, splitInstallments } from "@/lib/finance";
 import { deletePayment, registerPayment } from "@/lib/finance-server";
 import { parseDecimal, todayISO } from "@/lib/format";
@@ -20,7 +20,7 @@ function refresh(id?: number) {
 
 /** Lançamento manual: parcelado (divide o valor) ou repetido todo mês (mesmo valor). */
 export async function createEntry(_prev: { error?: string } | undefined, f: FormData) {
-  const user = await requireUser();
+  const user = await requireRole("ADMIN");
   const type = str(f, "type") === "RECEBER" ? "RECEBER" : "PAGAR";
   const description = str(f, "description");
   const category = str(f, "category");
@@ -63,7 +63,7 @@ export async function createEntry(_prev: { error?: string } | undefined, f: Form
 }
 
 export async function payEntry(_prev: { error?: string; ok?: boolean } | undefined, f: FormData) {
-  const user = await requireUser();
+  const user = await requireRole("ADMIN");
   const id = Number(f.get("id"));
   const amount = parseDecimal(f.get("amount"));
   const date = str(f, "date") || todayISO();
@@ -80,13 +80,13 @@ export async function payEntry(_prev: { error?: string; ok?: boolean } | undefin
 }
 
 export async function undoPayment(f: FormData) {
-  await requireUser();
+  await requireRole("ADMIN");
   const entryId = await db.transaction((tx) => deletePayment(tx, Number(f.get("paymentId"))));
   refresh(entryId);
 }
 
 export async function updateEntry(f: FormData) {
-  await requireUser();
+  await requireRole("ADMIN");
   const id = Number(f.get("id"));
   const amount = parseDecimal(f.get("amount"));
   const dueDate = str(f, "dueDate");
@@ -104,14 +104,14 @@ export async function updateEntry(f: FormData) {
 }
 
 export async function cancelEntry(f: FormData) {
-  await requireUser();
+  await requireRole("ADMIN");
   const id = Number(f.get("id"));
   await db.update(schema.financialEntries).set({ status: "CANCELADO" }).where(and(eq(schema.financialEntries.id, id), eq(schema.financialEntries.status, "ABERTO")));
   refresh(id);
 }
 
 export async function saveAccount(f: FormData) {
-  await requireUser();
+  await requireRole("ADMIN");
   const id = Number(f.get("id") || 0);
   const name = str(f, "name");
   if (!name) return;

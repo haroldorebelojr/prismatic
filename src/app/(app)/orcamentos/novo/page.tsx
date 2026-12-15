@@ -1,4 +1,6 @@
 import { PageHeader } from "@/components/ui";
+import { requireUser } from "@/lib/auth";
+import { seesCosts } from "@/lib/permissions";
 import { isoDatePlusDays } from "@/lib/format";
 import { getSettings } from "../../produtos/queries";
 import { loadEditorData } from "../editor-data";
@@ -8,6 +10,7 @@ export const metadata = { title: "Novo orçamento" };
 
 export default async function NewQuotePage({ searchParams }: PageProps<"/orcamentos/novo">) {
   const { cliente } = await searchParams;
+  const user = await requireUser();
   const [data, s] = await Promise.all([loadEditorData(), getSettings()]);
   const valid = isoDatePlusDays(s.quoteValidityDays);
   return (
@@ -15,6 +18,8 @@ export default async function NewQuotePage({ searchParams }: PageProps<"/orcamen
       <PageHeader title="Novo orçamento" subtitle="Escolha um produto em cada item: o sistema calcula insumos, tempo e preço." />
       <QuoteEditor
         {...data}
+        limited={!seesCosts(user.role)}
+        maxDiscountPercent={seesCosts(user.role) ? null : Number(s.operatorMaxDiscountPercent)}
         initial={{
           customerId: Number(cliente) || 0,
           title: "",

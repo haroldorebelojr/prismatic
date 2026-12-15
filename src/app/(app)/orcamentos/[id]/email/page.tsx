@@ -3,6 +3,8 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { requireUser } from "@/lib/auth";
+import { canSeeQuote } from "@/lib/permissions";
 import { PageHeader } from "@/components/ui";
 import { dateBR } from "@/lib/format";
 import { mailConfigured, publicBaseUrl } from "@/lib/mail";
@@ -14,7 +16,8 @@ export const metadata = { title: "Enviar orçamento" };
 export default async function EmailQuotePage({ params }: PageProps<"/orcamentos/[id]/email">) {
   const { id } = await params;
   const [q] = await db.select().from(schema.quotes).where(eq(schema.quotes.id, Number(id)));
-  if (!q) notFound();
+  const user = await requireUser();
+  if (!q || !canSeeQuote(user, q)) notFound();
   const h = await headers();
   const draft = await quoteEmailDraft(q.id, publicBaseUrl(h.get("x-forwarded-host") ?? h.get("host"), h.get("x-forwarded-proto")));
   const smtp = mailConfigured();

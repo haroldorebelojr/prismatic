@@ -27,6 +27,9 @@ export const users = pgTable("users", {
   passwordHash: text("password_hash").notNull(),
   role: userRole("role").notNull().default("VENDAS"),
   active: boolean("active").notNull().default(true),
+  /** Menu lateral do usuário: ordem e itens escondidos (hrefs). */
+  navOrder: jsonb("nav_order").$type<string[]>(),
+  navHidden: jsonb("nav_hidden").$type<string[]>(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -59,6 +62,8 @@ export const settings = pgTable("settings", {
   catalogVersion: integer("catalog_version").notNull().default(1),
   /** % recebido na aprovação do orçamento; o resto vence na entrega. */
   downPaymentPercent: qty("down_payment_percent").notNull().default("50"),
+  /** Desconto máximo que o operador de orçamento pode dar (% do subtotal). */
+  operatorMaxDiscountPercent: qty("operator_max_discount_percent").notNull().default("5"),
   /** IA: modelo usado pelos agentes e limite de gasto no mês (US$) */
   aiModel: varchar("ai_model", { length: 40 }).notNull().default("claude-opus-5-5"),
   aiMonthlyLimitUsd: money("ai_monthly_limit_usd").notNull().default("30"),

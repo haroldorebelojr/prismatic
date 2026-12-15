@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { requireRole } from "@/lib/auth";
 import { Badge, PageHeader } from "@/components/ui";
 import { money, PRODUCTION_STATUS_COLOR, PRODUCTION_STATUS_LABEL, QUOTE_STATUS_LABEL } from "@/lib/format";
 import { cancelPreview } from "@/lib/quote-cancel";
@@ -10,6 +11,7 @@ import { confirmCancel } from "./actions";
 export const metadata = { title: "Cancelar pedido" };
 
 export default async function CancelQuotePage({ params, searchParams }: PageProps<"/orcamentos/[id]/cancelar">) {
+  await requireRole("ADMIN");
   const { id } = await params;
   const sp = await searchParams;
   const [q] = await db.select().from(schema.quotes).where(eq(schema.quotes.id, Number(id)));

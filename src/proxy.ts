@@ -5,7 +5,10 @@ import { SESSION_COOKIE, verifySession } from "@/lib/session";
 export async function proxy(req: NextRequest) {
   const userId = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
   if (!userId) return NextResponse.redirect(new URL("/login", req.url));
-  return NextResponse.next();
+  // o layout usa o caminho para checar o perfil do usuário
+  const headers = new Headers(req.headers);
+  headers.set("x-pathname", req.nextUrl.pathname);
+  return NextResponse.next({ request: { headers } });
 }
 
 export const config = {

@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 import { markOrderDelivered, markOrderInstalling } from "@/lib/logistics-server";
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -36,7 +36,7 @@ function readForm(f: FormData) {
 }
 
 export async function saveDelivery(_prev: { error?: string } | undefined, f: FormData) {
-  await requireUser();
+  await requireRole("ADMIN", "PRODUCAO");
   const id = Number(f.get("id") || 0);
   const v = readForm(f);
   if (!v.customerId) return { error: "Escolha o cliente." };
@@ -50,7 +50,7 @@ export async function saveDelivery(_prev: { error?: string } | undefined, f: For
 
 /** Saiu da oficina. Se for instalação de uma OP pronta, a OP passa para "Instalação". */
 export async function startRoute(f: FormData) {
-  await requireUser();
+  await requireRole("ADMIN", "PRODUCAO");
   const id = Number(f.get("id"));
   await db.transaction(async (tx) => {
     const [d] = await tx.update(schema.deliveries).set({ status: "EM_ROTA" }).where(eq(schema.deliveries.id, id)).returning();
@@ -61,7 +61,7 @@ export async function startRoute(f: FormData) {
 
 /** Concluída: registra quem recebeu. Entrega/instalação de OP → OP "Entregue". */
 export async function completeDelivery(_prev: { error?: string } | undefined, f: FormData) {
-  const user = await requireUser();
+  const user = await requireRole("ADMIN", "PRODUCAO");
   const id = Number(f.get("id"));
   const receivedBy = str(f, "receivedBy");
   if (!receivedBy) return { error: "Quem recebeu? (nome de quem conferiu o serviço)" };
@@ -78,7 +78,7 @@ export async function completeDelivery(_prev: { error?: string } | undefined, f:
 }
 
 export async function setDeliveryStatus(f: FormData) {
-  await requireUser();
+  await requireRole("ADMIN", "PRODUCAO");
   const id = Number(f.get("id"));
   const to = str(f, "to");
   if (to !== "AGENDADA" && to !== "CANCELADA") return;

@@ -3,12 +3,12 @@
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db, schema } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 import { AI_MODELS, DEFAULT_AI_MODEL } from "@/lib/ai/pricing";
 import { parseDecimal } from "@/lib/format";
 
 export async function saveAiSettings(f: FormData) {
-  await requireUser();
+  await requireRole("ADMIN");
   const model = String(f.get("aiModel") ?? "");
   const limit = parseDecimal(f.get("aiMonthlyLimitUsd"));
   await db

@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 import { draftQuoteFromRequest } from "@/lib/ai/quote-agent";
 import { aiConfigured } from "@/lib/ai/run";
 import { allowedFile, MAX_UPLOAD_BYTES, saveUpload } from "@/lib/uploads";
@@ -11,7 +11,7 @@ export type DraftState = { error?: string } | undefined;
 
 /** Lê o pedido (texto + desenhos/fotos), cria o rascunho e anexa os arquivos ao orçamento. */
 export async function draftWithAi(_prev: DraftState, f: FormData): Promise<DraftState> {
-  const user = await requireUser();
+  const user = await requireRole("ADMIN", "VENDAS");
   if (!aiConfigured()) return { error: "A IA ainda não está ligada (Configurações → Agentes de IA)." };
   const request = String(f.get("request") ?? "").trim().slice(0, 20000);
   const files = f.getAll("files").filter((x): x is File => x instanceof File && x.size > 0);

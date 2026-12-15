@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 import { onlyDigits, validDocument } from "@/lib/fiscal";
 
 const s = (f: FormData, k: string) => {
@@ -36,7 +36,7 @@ function parse(f: FormData) {
 }
 
 export async function saveCustomer(_prev: { error?: string } | undefined, f: FormData) {
-  await requireUser();
+  await requireRole("ADMIN", "VENDAS");
   const parsed = parse(f);
   if ("error" in parsed) return { error: parsed.error };
   const id = Number(f.get("id") || 0);
@@ -53,7 +53,7 @@ export async function saveCustomer(_prev: { error?: string } | undefined, f: For
 }
 
 export async function deleteCustomer(f: FormData) {
-  await requireUser();
+  await requireRole("ADMIN", "VENDAS");
   const id = Number(f.get("id"));
   const [hasQuote] = await db.select({ id: schema.quotes.id }).from(schema.quotes).where(eq(schema.quotes.customerId, id)).limit(1);
   if (hasQuote) redirect(`/clientes/${id}?erro=possui-orcamentos`);

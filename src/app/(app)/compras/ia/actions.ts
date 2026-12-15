@@ -4,13 +4,13 @@ import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
-import { requireUser } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 import { purchaseAdvice, type PurchaseAdvice } from "@/lib/ai/ops-agents";
 import { aiConfigured } from "@/lib/ai/run";
 import { nextNumber, purchaseTotal } from "@/lib/operations-server";
 
 export async function runPurchaseAgent(_prev: { error?: string } | undefined) {
-  const user = await requireUser();
+  const user = await requireRole("ADMIN");
   if (!aiConfigured()) return { error: "A IA ainda não está ligada (Configurações → Agentes de IA)." };
   const r = await purchaseAdvice(user.id);
   if (r.status !== "OK") return { error: r.text };
@@ -20,7 +20,7 @@ export async function runPurchaseAgent(_prev: { error?: string } | undefined) {
 
 /** Só aqui algo é gravado: o usuário confirmou o pedido sugerido. Vira rascunho, ainda não enviado. */
 export async function createSuggestedOrder(f: FormData) {
-  const user = await requireUser();
+  const user = await requireRole("ADMIN");
   const runId = Number(f.get("runId"));
   const idx = Number(f.get("idx"));
   const [run] = await db.select().from(schema.agentRuns).where(and(eq(schema.agentRuns.id, runId), eq(schema.agentRuns.agent, "COMPRAS")));

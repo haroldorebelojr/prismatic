@@ -19,8 +19,9 @@ function Box({ title, children, hint }: { title: string; hint: string; children:
   );
 }
 
-function PriceLine({ price, label }: { price: ItemResult; label?: string }) {
+function PriceLine({ price, label, limited }: { price: ItemResult; label?: string; limited?: boolean }) {
   const profit = price.unitPrice - price.unitCost;
+  if (limited) return <div className="mt-3 rounded-md bg-white px-3 py-2 text-sm">{label ?? "Preço"}: <b>{money(price.unitPrice)}</b></div>;
   return (
     <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 rounded-md bg-white px-3 py-2 text-sm">
       <span>Custo: <b>{money(price.unitCost)}</b></span>
@@ -30,11 +31,12 @@ function PriceLine({ price, label }: { price: ItemResult; label?: string }) {
   );
 }
 
-export function RentalPanel({ input, onChange, price, partnerPercent }: {
+export function RentalPanel({ input, onChange, price, partnerPercent , limited }: {
   input: RentalInput;
   onChange: (p: Partial<RentalInput>) => void;
   price: ItemResult;
   partnerPercent: number;
+  limited?: boolean;
 }) {
   return (
     <Box title="Locação de equipamento" hint="Você define a diária cobrada do cliente. Se o equipamento é alugado de outra empresa, informe o custo para ver a sobra. A comissão do parceiro é somada ao preço.">
@@ -50,18 +52,19 @@ export function RentalPanel({ input, onChange, price, partnerPercent }: {
         <Field label="Custo de montagem e frete (R$)">{num(input.setupCost, (n) => onChange({ setupCost: n }))}</Field>
       </div>
       {partnerPercent > 0 && <p className="mt-2 text-xs text-slate-500">Inclui {number(partnerPercent)}% de comissão do parceiro sobre o preço.</p>}
-      <PriceLine price={price} />
+      <PriceLine price={price} limited={limited} />
     </Box>
   );
 }
 
-export function OutsourcedPanel({ input, onChange, price, suppliers, marginPercent, onMargin }: {
+export function OutsourcedPanel({ input, onChange, price, suppliers, marginPercent, onMargin , limited }: {
   input: OutsourcedInput;
   onChange: (p: Partial<OutsourcedInput>) => void;
   price: ItemResult;
   suppliers: { id: number; name: string }[];
   marginPercent: number;
   onMargin: (n: number) => void;
+  limited?: boolean;
 }) {
   return (
     <Box title="Serviço terceirizado" hint="Montagem, pintura, solda, corte em outra empresa... Informe quanto o terceiro cobra: o preço soma sua margem, impostos e comissões. Ao aprovar, vira conta a pagar ao fornecedor.">
@@ -76,19 +79,20 @@ export function OutsourcedPanel({ input, onChange, price, suppliers, marginPerce
           </select>
         </Field>
         <Field label="Custo do terceiro por unidade (R$)" className="md:col-span-2">{num(input.cost, (n) => onChange({ cost: n }))}</Field>
-        <Field label="Sua margem (%)" className="md:col-span-2">{num(marginPercent, onMargin)}</Field>
+        {!limited && <Field label="Sua margem (%)" className="md:col-span-2">{num(marginPercent, onMargin)}</Field>}
       </div>
-      <PriceLine price={price} />
+      <PriceLine price={price} limited={limited} />
     </Box>
   );
 }
 
-export function CutServicePanel({ input, onChange, price, materials, machineMinutes }: {
+export function CutServicePanel({ input, onChange, price, materials, machineMinutes , limited }: {
   input: CutServiceInput;
   onChange: (p: Partial<CutServiceInput>) => void;
   price: ItemResult;
   materials: { id: number; name: string; unit: string; category: string }[];
   machineMinutes: number;
+  limited?: boolean;
 }) {
   const sheets = materials.filter((m) => m.unit === "M2");
   return (
@@ -110,7 +114,7 @@ export function CutServicePanel({ input, onChange, price, materials, machineMinu
         )}
       </div>
       <p className="mt-2 text-sm text-slate-600">Tempo de máquina: <b>{number(machineMinutes)} min</b></p>
-      <PriceLine price={price} />
+      <PriceLine price={price} limited={limited} />
     </Box>
   );
 }
