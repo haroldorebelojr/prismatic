@@ -4,8 +4,15 @@ import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db, schema } from "@/db";
 import { requireRole } from "@/lib/auth";
+import { canSeeQuote, type Role } from "@/lib/permissions";
 import { mailConfigured, sendMail } from "@/lib/mail";
 import { textToHtml, validEmail } from "@/lib/quote-email";
+
+/** Operador de orçamento só envia os orçamentos que ele criou. */
+async function ownsQuote(user: { id: number; role: Role }, quoteId: number) {
+  const [q] = await db.select({ createdById: schema.quotes.createdById }).from(schema.quotes).where(eq(schema.quotes.id, quoteId));
+  return !!q && canSeeQuote(user, q);
+}
 
 async function markSent(quoteId: number) {
   const [q] = await db.select({ status: schema.quotes.status }).from(schema.quotes).where(eq(schema.quotes.id, quoteId));
@@ -20,8 +27,9 @@ async function markSent(quoteId: number) {
 export type SendState = { error?: string; sent?: boolean } | undefined;
 
 export async function sendQuoteEmail(_prev: SendState, f: FormData): Promise<SendState> {
-  await requireRole("ADMIN", "VENDAS");
+  const user = await requireRole("ADMIN", "VENDAS");
   const quoteId = Number(f.get("quoteId"));
+  if (!(await ownsQuote(user, quoteId))) return { error: "Orçamento não encontrado." };
   const to = String(f.get("to") ?? "").split(/[;,]/).map((s) => s.trim()).filter(Boolean);
   const subject = String(f.get("subject") ?? "").trim();
   const body = String(f.get("body") ?? "").replace(/\r\n?/g, "\n");
@@ -42,6 +50,7 @@ export async function sendQuoteEmail(_prev: SendState, f: FormData): Promise<Sen
 
 /** Quando o usuário mandou pelo próprio Gmail/cliente de e-mail. */
 export async function markQuoteSent(f: FormData) {
-  await requireRole("ADMIN", "VENDAS");
-  await markSent(Number(f.get("quoteId")));
+  const user = await requireRole("ADMIN", "VENDAS");
+  const quoteId = Number(f.get("quoteId"));
+  if (await ownsQuote(user, quoteId)) await markSent(quoteId);
 }

@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
 import { createSession, destroySession } from "@/lib/auth";
+import { HOME } from "@/lib/permissions";
 
 export async function login(_prev: { error?: string; email?: string } | undefined, formData: FormData) {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
@@ -14,7 +15,7 @@ export async function login(_prev: { error?: string; email?: string } | undefine
     return { error: "E-mail ou senha inválidos.", email };
   }
   await createSession(user.id);
-  redirect("/");
+  redirect(HOME[user.role]);
 }
 
 export async function logout() {

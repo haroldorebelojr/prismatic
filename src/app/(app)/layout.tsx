@@ -3,10 +3,8 @@ import { ROLE_LABEL } from "@/lib/format";
 import { logout } from "../login/actions";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { headers } from "next/headers";
-import { redirect } from "next/navigation";
 import { arrangeNav } from "@/lib/nav";
-import { canAccess, HOME } from "@/lib/permissions";
+import { canAccess } from "@/lib/permissions";
 import { Nav } from "./nav";
 
 export const dynamic = "force-dynamic";
@@ -14,8 +12,6 @@ export const dynamic = "force-dynamic";
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   const [prefs] = await db.select({ order: schema.users.navOrder, hidden: schema.users.navHidden }).from(schema.users).where(eq(schema.users.id, user.id));
-  const path = (await headers()).get("x-pathname") ?? "/";
-  if (!canAccess(user.role, path)) redirect(HOME[user.role]);
   const items = arrangeNav(prefs?.order, prefs?.hidden).filter((i) => canAccess(user.role, i.href));
   return (
     <div className="min-h-screen md:flex">

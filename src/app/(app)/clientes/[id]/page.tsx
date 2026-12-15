@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { LinkButton, PageHeader, StatusBadge } from "@/components/ui";
+import { requireUser } from "@/lib/auth";
 import { dateBR, money } from "@/lib/format";
 import { CustomerForm } from "../customer-form";
 import { deleteCustomer } from "../actions";
@@ -12,7 +13,10 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
   const { erro } = await searchParams;
   const [customer] = await db.select().from(schema.customers).where(eq(schema.customers.id, Number(id)));
   if (!customer) notFound();
-  const quotes = await db.select().from(schema.quotes).where(eq(schema.quotes.customerId, customer.id)).orderBy(desc(schema.quotes.createdAt));
+  const user = await requireUser();
+  // operador de orçamento só vê os que ele criou
+  const own = user.role === "VENDAS" ? eq(schema.quotes.createdById, user.id) : undefined;
+  const quotes = await db.select().from(schema.quotes).where(and(eq(schema.quotes.customerId, customer.id), own)).orderBy(desc(schema.quotes.createdAt));
 
   return (
     <>
