@@ -60,7 +60,7 @@ export const listarOrdens = tool(
 export const buscarOrcamentos = tool(
   "buscar_orcamentos",
   "Procura orçamentos por texto (título ou cliente) e/ou status (RASCUNHO, ENVIADO, APROVADO, RECUSADO, CANCELADO). Use null para não filtrar.",
-  { texto: nstr, status: { type: ["string", "null"], enum: ["RASCUNHO", "ENVIADO", "APROVADO", "RECUSADO", "CANCELADO", null] } },
+  { texto: nstr, status: { anyOf: [{ type: "string", enum: ["RASCUNHO", "ENVIADO", "APROVADO", "RECUSADO", "CANCELADO"] }, { type: "null" }] } },
   async ({ texto, status }) => {
     const q = schema.quotes;
     const where: SQL[] = [];
