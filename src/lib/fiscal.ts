@@ -15,6 +15,9 @@ export const FISCAL_SUGGESTION: Record<string, { ncm?: string; cfop?: string; se
   PLACA: { ncm: "3926.90.90", cfop: "5101", serviceCode: "24.01", note: "Placa vendida pronta = NF-e; feita sob encomenda para o cliente final costuma ser serviço 24.01 (NFS-e)." },
   ADESIVO: { serviceCode: "24.01", note: "Item 24.01 da LC 116: placas, sinalização visual, banners, adesivos (NFS-e)." },
   INSTALACAO: { serviceCode: "24.01", note: "Instalação de sinalização visual, normalmente junto do 24.01 (NFS-e). Alguns municípios usam 14.06." },
+  LOCACAO: { note: "Locação de bens móveis não é serviço da LC 116 (não tem ISS): emite-se recibo/fatura de locação. Confirme com o contador." },
+  TERCEIRIZADO: { serviceCode: "24.01", note: "Revenda de serviço de terceiro: confirme com o contador se entra no 24.01 ou no código do serviço prestado." },
+  CORTE_TERCEIROS: { serviceCode: "14.05", note: "Corte sob encomenda em material do cliente costuma ser industrialização por encomenda (ISS 14.05). Confirme com o contador." },
   OUTRO: { note: "Defina com o contador." },
 };
 

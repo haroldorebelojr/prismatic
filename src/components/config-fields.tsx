@@ -62,11 +62,12 @@ export const cellNum = (value: number, onChange: (v: number) => void) => (
   <input type="number" min={0} step="any" value={Number.isFinite(value) ? value : 0} onChange={(e) => onChange(Number(e.target.value))} className="input w-28" />
 );
 
-export function SettingsTabs({ active }: { active: "geral" | "letra" | "instalacao" }) {
+export function SettingsTabs({ active }: { active: "geral" | "letra" | "instalacao" | "ia" }) {
   const tabs = [
     { key: "geral", href: "/configuracoes", label: "Geral" },
     { key: "letra", href: "/configuracoes/letra-caixa", label: "Letra caixa" },
     { key: "instalacao", href: "/configuracoes/instalacao", label: "Instalação" },
+    { key: "ia", href: "/configuracoes/ia", label: "Agentes de IA" },
   ];
   return (
     <div className="mb-6 flex gap-1 border-b border-slate-200">

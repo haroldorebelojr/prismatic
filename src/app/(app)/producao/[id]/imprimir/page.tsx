@@ -4,6 +4,8 @@ import { dateBR, number, PRODUCT_TYPE_LABEL, PRODUCTION_FLOW, UNIT_LABEL } from 
 import { getSettings } from "../../../produtos/queries";
 import { PrintButton } from "../../../orcamentos/[id]/imprimir/print-button";
 import { listOrders } from "../../queries";
+import { attachmentsFor } from "@/components/attachments";
+import { isImage } from "@/lib/uploads";
 
 export const metadata = { title: "Ficha de produção" };
 
@@ -13,6 +15,7 @@ export default async function PrintProductionPage({ params }: PageProps<"/produc
   if (!order) notFound();
   const { o, customer, quoteNumber, items, requirements } = order;
   const cfg = await getSettings();
+  const files = o.quoteId ? await attachmentsFor(o.quoteId) : [];
   return (
     <>
       <div className="mb-4 flex gap-2 print:hidden">
@@ -63,6 +66,18 @@ export default async function PrintProductionPage({ params }: PageProps<"/produc
           </>
         )}
         {o.notes && <div className="mb-6 whitespace-pre-line rounded bg-slate-50 p-3"><b>Observações:</b> {o.notes}</div>}
+        {files.length > 0 && (
+          <div className="mb-6">
+            <h2 className="mb-2 font-semibold">Projeto do cliente</h2>
+            <div className="grid grid-cols-2 gap-3">
+              {files.filter((f) => isImage(f.mime)).map((f) => (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img key={f.id} src={`/api/anexos/${f.id}`} alt={f.fileName} className="max-h-72 w-full break-inside-avoid border border-slate-200 object-contain" />
+              ))}
+            </div>
+            {files.some((f) => !isImage(f.mime)) && <p className="mt-2 text-xs">Outros arquivos no sistema: {files.filter((f) => !isImage(f.mime)).map((f) => f.fileName).join(", ")}</p>}
+          </div>
+        )}
         <footer className="mt-10 grid grid-cols-2 gap-10 text-xs text-slate-500">
           <div className="border-t border-slate-400 pt-1">Responsável pela produção</div>
           <div className="border-t border-slate-400 pt-1">Conferido / data</div>

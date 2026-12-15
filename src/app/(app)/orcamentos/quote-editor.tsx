@@ -7,11 +7,12 @@ import { BASIS_LABEL, priceItem, quoteTotals, type Basis, type PricingSettings }
 import { itemFromProduct, type MaterialRow, type ProductRow } from "@/lib/quote-build";
 import { money, number, PRODUCT_TYPE_LABEL, UNIT_LABEL } from "@/lib/format";
 import { LIGHTING_LABEL, type InstallConfig, type LetterConfig } from "@/lib/calc-config";
-import { defaultInstallInput, defaultLetterInput, deriveCalcItem, type CalcContext, type DerivedItem, type ItemCalc } from "@/lib/item-calc";
+import { defaultCutServiceInput, defaultInstallInput, defaultLetterInput, defaultOutsourcedInput, defaultRentalInput, deriveCalcItem, type CalcContext, type CutServiceInput, type DerivedItem, type ItemCalc, type OutsourcedInput, type RentalInput } from "@/lib/item-calc";
 import type { InstallInput } from "@/lib/install";
 import type { LetterInput, MaterialInfo } from "@/lib/letter";
 import { saveQuote, type QuotePayload } from "./actions";
 import { InstallPanel, LetterPanel } from "./calc-panels";
+import { CutServicePanel, OutsourcedPanel, RentalPanel } from "./extra-panels";
 
 type Line = { materialId: number; basis: Basis; factor: number };
 export type EditorItem = {
@@ -34,6 +35,8 @@ export type EditorItem = {
   calc: ItemCalc | null;
   passThroughCost: number;
   passThroughMarginPercent: number;
+  /** Preço fechado por unidade (locação): vem da calculadora. */
+  fixedUnitPrice?: number;
   /** Descrição ainda gerada automaticamente (o vendedor não editou). */
   autoDesc?: boolean;
 };
@@ -45,8 +48,13 @@ export type EditorQuote = {
   deliveryDays: number | "";
   notes: string;
   discount: number;
+  partnerId: number | null;
+  partnerCommissionPercent: number;
+  internalNotes: string;
   items: EditorItem[];
 };
+
+const KIND_VALUE: Record<ItemCalc["kind"], string> = { LETRA_CAIXA: "LETRA", INSTALACAO: "INST", LOCACAO: "LOC", TERCEIRIZADO: "TERC", CORTE_TERCEIROS: "CORTE" };
 
 let seq = 0;
 const newKey = () => `i${Date.now()}${seq++}`;
@@ -58,10 +66,14 @@ type Props = {
   materials: (MaterialRow & { category: string; letterParts: string[] })[];
   settings: PricingSettings & { marginPercent: number };
   calcConfig: { letter: LetterConfig; install: InstallConfig };
+  partners: { id: number; name: string; kind: string | null; commissionPercent: string }[];
+  suppliers: { id: number; name: string }[];
 };
 
-export function QuoteEditor({ initial, customers, products, materials, settings, calcConfig }: Props) {
+export function QuoteEditor({ initial, customers, products, materials, settings: baseSettings, calcConfig, partners, suppliers }: Props) {
   const [q, setQ] = useState(initial);
+  // a comissão do parceiro entra no preço, como a comissão de venda
+  const settings = { ...baseSettings, partnerCommissionPercent: q.partnerId ? q.partnerCommissionPercent : 0 };
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const matById = useMemo(() => new Map(materials.map((m) => [m.id, m])), [materials]);
@@ -91,6 +103,7 @@ export function QuoteEditor({ initial, customers, products, materials, settings,
         extraCost: d.extraCost,
         passThroughCost: d.passThroughCost,
         passThroughMarginPercent: d.passThroughMarginPercent,
+        fixedUnitPrice: d.fixedUnitPrice ?? 0,
         widthCm: 0,
         heightCm: 0,
         linearM: 0,
@@ -99,10 +112,20 @@ export function QuoteEditor({ initial, customers, products, materials, settings,
     };
   };
 
-  const calcDescription = (c: ItemCalc) =>
-    c.kind === "LETRA_CAIXA"
-      ? `Letra caixa${c.input.text.trim() ? ` “${c.input.text.trim()}”` : ""}, ${c.input.heightCm} cm de altura, iluminação ${LIGHTING_LABEL[c.input.lighting].toLowerCase()}`
-      : `Instalação: ${calcConfig.install.positions[c.input.positionIndex]?.name.toLowerCase() ?? ""}, ${c.input.heightM} m de altura`;
+  const calcDescription = (c: ItemCalc): string => {
+    switch (c.kind) {
+      case "LETRA_CAIXA":
+        return `Letra caixa${c.input.text.trim() ? ` “${c.input.text.trim()}”` : ""}, ${c.input.heightCm} cm de altura, iluminação ${LIGHTING_LABEL[c.input.lighting].toLowerCase()}`;
+      case "INSTALACAO":
+        return `Instalação: ${calcConfig.install.positions[c.input.positionIndex]?.name.toLowerCase() ?? ""}, ${c.input.heightM} m de altura`;
+      case "LOCACAO":
+        return `Locação${c.input.equipment.trim() ? `: ${c.input.equipment.trim()}` : " de equipamento"}, ${c.input.days} ${c.input.days === 1 ? "diária" : "diárias"}${c.input.deposit ? ` (caução de R$ ${c.input.deposit.toLocaleString("pt-BR")} devolvida no retorno)` : ""}`;
+      case "TERCEIRIZADO":
+        return c.input.service.trim() || "Serviço terceirizado";
+      case "CORTE_TERCEIROS":
+        return `Corte a laser${c.input.ownMaterialId ? " com material" : " (material do cliente)"}, ${c.input.cutMeters} m de corte`;
+    }
+  };
 
   const resolve = (it: EditorItem) =>
     priceItem(
@@ -138,7 +161,7 @@ export function QuoteEditor({ initial, customers, products, materials, settings,
       }),
     }));
 
-  const updateCalc = (key: string, patch: Partial<LetterInput> | Partial<InstallInput>) =>
+  const updateCalc = (key: string, patch: Partial<LetterInput> | Partial<InstallInput> | Partial<RentalInput> | Partial<OutsourcedInput> | Partial<CutServiceInput>) =>
     setQ((cur) => ({
       ...cur,
       items: cur.items.map((it) => {
@@ -152,11 +175,17 @@ export function QuoteEditor({ initial, customers, products, materials, settings,
     let calc: ItemCalc;
     if (kind === "LETRA_CAIXA") {
       calc = { kind, input: defaultLetterInput(calcConfig.letter) };
+    } else if (kind === "LOCACAO") {
+      calc = { kind, input: defaultRentalInput() };
+    } else if (kind === "TERCEIRIZADO") {
+      calc = { kind, input: defaultOutsourcedInput() };
+    } else if (kind === "CORTE_TERCEIROS") {
+      calc = { kind, input: defaultCutServiceInput() };
     } else {
       // Puxa peças e área da primeira letra caixa do orçamento, se houver.
       const letterView = views.find((v) => v.derived?.letter);
       const l = letterView?.derived?.letter;
-      calc = { kind, input: defaultInstallInput(calcConfig.install, l ? { pieces: l.letters, areaM2: l.frontAreaM2 } : undefined) };
+      calc = { kind: "INSTALACAO", input: defaultInstallInput(calcConfig.install, l ? { pieces: l.letters, areaM2: l.frontAreaM2 } : undefined) };
     }
     updateItem(key, {
       calc,
@@ -173,6 +202,9 @@ export function QuoteEditor({ initial, customers, products, materials, settings,
   const onKindChange = (key: string, value: string) => {
     if (value === "LETRA") return startCalc(key, "LETRA_CAIXA");
     if (value === "INST") return startCalc(key, "INSTALACAO");
+    if (value === "LOC") return startCalc(key, "LOCACAO");
+    if (value === "TERC") return startCalc(key, "TERCEIRIZADO");
+    if (value === "CORTE") return startCalc(key, "CORTE_TERCEIROS");
     applyProduct(key, Number(value));
   };
 
@@ -220,6 +252,9 @@ export function QuoteEditor({ initial, customers, products, materials, settings,
       deliveryDays: q.deliveryDays === "" ? undefined : q.deliveryDays,
       notes: q.notes,
       discount: q.discount,
+      partnerId: q.partnerId,
+      partnerCommissionPercent: q.partnerCommissionPercent,
+      internalNotes: q.internalNotes,
       items: views.map(({ it: { key: _k, autoTimes: _a, open: _o, autoDesc: _d, ...it } }) => ({
         ...it,
         type: it.type as QuotePayload["items"][number]["type"],
@@ -257,12 +292,21 @@ export function QuoteEditor({ initial, customers, products, materials, settings,
         <Field label="Prazo de entrega (dias úteis)" className="md:col-span-2">
           <input type="number" min={0} value={q.deliveryDays} onChange={(e) => setQ({ ...q, deliveryDays: e.target.value === "" ? "" : Number(e.target.value) })} className="input" />
         </Field>
+        <Field label="Indicado por (parceiro)" className="md:col-span-2" hint={q.partnerId ? "A comissão entra no preço e vira conta a pagar quando o cliente pagar." : "Cerimonialista, arquiteto, decorador..."}>
+          <div className="flex gap-2">
+            <select value={q.partnerId ?? ""} onChange={(e) => { const p = partners.find((x) => x.id === Number(e.target.value)); setQ({ ...q, partnerId: p?.id ?? null, partnerCommissionPercent: p ? Number(p.commissionPercent) : 0 }); }} className="input">
+              <option value="">Ninguém</option>
+              {partners.map((p) => <option key={p.id} value={p.id}>{p.name}{p.kind ? ` (${p.kind})` : ""}</option>)}
+            </select>
+            {q.partnerId && <div className="w-24 shrink-0">{numInput(q.partnerCommissionPercent, (n) => setQ({ ...q, partnerCommissionPercent: n }), { title: "Comissão (%)", max: 50 })}</div>}
+          </div>
+        </Field>
       </div>
 
       {q.items.map((it, idx) => {
         const r = results[idx];
         const derived = views[idx].derived;
-        const kindValue = it.calc ? (it.calc.kind === "LETRA_CAIXA" ? "LETRA" : "INST") : (it.productId ?? "");
+        const kindValue = it.calc ? KIND_VALUE[it.calc.kind] : (it.productId ?? "");
         return (
           <div key={it.key} className="card p-6">
             <div className="mb-4 flex items-start justify-between gap-4">
@@ -276,6 +320,11 @@ export function QuoteEditor({ initial, customers, products, materials, settings,
                   <optgroup label="Calculadoras">
                     <option value="LETRA">Letra caixa (calculadora)</option>
                     <option value="INST">Instalação (calculadora)</option>
+                  </optgroup>
+                  <optgroup label="Locação e serviços">
+                    <option value="LOC">Locação de equipamento (diárias)</option>
+                    <option value="TERC">Serviço terceirizado (custo do terceiro + margem)</option>
+                    <option value="CORTE">Corte a laser para terceiros</option>
                   </optgroup>
                   {Object.entries(PRODUCT_TYPE_LABEL).map(([type, label]) => {
                     const ps = products.filter((p) => p.type === type);
@@ -327,6 +376,10 @@ export function QuoteEditor({ initial, customers, products, materials, settings,
                 passMarginPercent={views[idx].it.passThroughMarginPercent ?? calcConfig.install.passThroughMarginPercent}
               />
             )}
+
+            {it.calc?.kind === "LOCACAO" && <RentalPanel input={it.calc.input} onChange={(patch) => updateCalc(it.key, patch)} price={r} partnerPercent={settings.partnerCommissionPercent} />}
+            {it.calc?.kind === "TERCEIRIZADO" && <OutsourcedPanel input={it.calc.input} onChange={(patch) => updateCalc(it.key, patch)} price={r} suppliers={suppliers} marginPercent={it.marginPercent} onMargin={(n) => updateItem(it.key, { marginPercent: n })} />}
+            {it.calc?.kind === "CORTE_TERCEIROS" && <CutServicePanel input={it.calc.input} onChange={(patch) => updateCalc(it.key, patch)} price={r} materials={materials} machineMinutes={views[idx].it.machineMinutes} />}
 
             <button type="button" className="mt-4 text-sm text-indigo-700 hover:underline" onClick={() => updateItem(it.key, { open: !it.open })}>
               {it.open ? "▾ Ocultar composição de custo" : "▸ Ver e ajustar composição de custo"}
@@ -410,9 +463,14 @@ export function QuoteEditor({ initial, customers, products, materials, settings,
       <button type="button" onClick={addItem} className="btn-secondary">+ Adicionar item</button>
 
       <div className="card grid gap-6 p-6 md:grid-cols-2">
-        <Field label="Observações para o cliente">
-          <textarea rows={4} value={q.notes} onChange={(e) => setQ({ ...q, notes: e.target.value })} className="input" />
-        </Field>
+        <div className="space-y-4">
+          <Field label="Observações para o cliente">
+            <textarea rows={4} value={q.notes} onChange={(e) => setQ({ ...q, notes: e.target.value })} className="input" />
+          </Field>
+          <Field label="Anotações internas" hint="Não saem na impressão nem no e-mail.">
+            <textarea rows={3} value={q.internalNotes} onChange={(e) => setQ({ ...q, internalNotes: e.target.value })} className="input" />
+          </Field>
+        </div>
         <div className="space-y-2 text-sm">
           <div className="flex justify-between"><span>Subtotal</span><span>{money(totals.subtotal)}</span></div>
           <div className="flex items-center justify-between gap-4">
@@ -420,6 +478,7 @@ export function QuoteEditor({ initial, customers, products, materials, settings,
             <div className="w-36">{numInput(q.discount, (n) => setQ({ ...q, discount: n }))}</div>
           </div>
           <div className="flex justify-between border-t pt-2 text-lg font-semibold"><span>Total</span><span>{money(totals.total)}</span></div>
+          {q.partnerId && <div className="flex justify-between text-slate-500"><span>Comissão do parceiro ({number(q.partnerCommissionPercent)}%)</span><span>{money((totals.total * q.partnerCommissionPercent) / 100)}</span></div>}
           <div className="flex justify-between text-slate-500"><span>Custo estimado</span><span>{money(totals.totalCost)}</span></div>
           <div className="flex justify-between text-slate-500">
             <span>Resultado bruto (antes de impostos e comissão)</span>

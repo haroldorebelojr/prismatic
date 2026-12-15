@@ -6,6 +6,7 @@ import { stockRows } from "@/lib/operations-server";
 import { cancelProduction, issueNow, moveProduction, toggleItemDone, updateProduction } from "../actions";
 import { listOrders } from "../queries";
 import { TimeEntries } from "../../rh/time-entries";
+import { Attachments } from "@/components/attachments";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { dateBR as fmtDate, DELIVERY_KIND_LABEL, DELIVERY_STATUS_COLOR, DELIVERY_STATUS_LABEL } from "@/lib/format";
@@ -65,6 +66,8 @@ export default async function ProductionOrderPage({ params }: PageProps<"/produc
         <div className="card p-4"><div className="text-xs text-slate-500">Prazo de entrega</div><span className={late ? "font-semibold text-rose-700" : ""}>{dateBR(o.dueDate) || "—"}{late ? " · atrasada" : ""}</span></div>
         <div className="card p-4"><div className="text-xs text-slate-500">Tempo estimado</div>máquina {hours(machine)} · mão de obra {hours(labor)}</div>
       </div>
+
+      {o.quoteId && <Attachments quoteId={o.quoteId} title="Projeto do cliente (anexos do orçamento)" />}
 
       <div className="card mb-6 overflow-x-auto">
         <h2 className="p-4 font-semibold">Itens</h2>

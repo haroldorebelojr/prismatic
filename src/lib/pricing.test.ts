@@ -81,3 +81,18 @@ describe("quoteTotals", () => {
     expect(quoteTotals([{ totalPrice: 10, totalCost: 5 }], 99).total).toBe(0);
   });
 });
+
+describe("parceiro e locação", () => {
+  const base = { quantity: 1, widthCm: 0, heightCm: 0, linearM: 0, machineMinutes: 0, laborMinutes: 0, extraCost: 100, marginPercent: 30, materials: [] };
+  it("comissão do parceiro entra no divisor do preço", () => {
+    const sem = priceItem(base, settings);
+    const com = priceItem(base, { ...settings, partnerCommissionPercent: 10 });
+    expect(sem.unitPrice).toBe(166.67); // 100 / (1 - 40%)
+    expect(com.unitPrice).toBe(200); // 100 / (1 - 50%)
+  });
+  it("locação usa o preço fechado e só soma a comissão do parceiro", () => {
+    const r = priceItem({ ...base, extraCost: 0, fixedUnitPrice: 750 }, { ...settings, partnerCommissionPercent: 10 });
+    expect(r.unitPrice).toBe(833.33);
+    expect(r.unitCost).toBe(0);
+  });
+});

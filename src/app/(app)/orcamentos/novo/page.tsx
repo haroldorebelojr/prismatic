@@ -22,6 +22,9 @@ export default async function NewQuotePage({ searchParams }: PageProps<"/orcamen
           deliveryDays: 10,
           notes: "",
           discount: 0,
+          partnerId: null,
+          partnerCommissionPercent: 0,
+          internalNotes: "",
           items: [
             {
               key: "i0", productId: null, type: "OUTRO", description: "", quantity: 1, widthCm: 0, heightCm: 0, linearM: 0,

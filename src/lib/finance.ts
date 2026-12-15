@@ -67,7 +67,7 @@ export function cashflowWeeks(balance: number, entries: FlowEntry[], today: stri
 }
 
 export const RECEIVE_CATEGORIES = ["Vendas", "Instalação", "Serviços", "Outras receitas"];
-export const PAY_CATEGORIES = ["Insumos", "Frete", "Salários", "Aluguel", "Energia e água", "Internet e telefone", "Impostos", "Equipamentos e manutenção", "Combustível", "Marketing", "Outras despesas"];
+export const PAY_CATEGORIES = ["Insumos", "Frete", "Salários", "Aluguel", "Energia e água", "Internet e telefone", "Impostos", "Equipamentos e manutenção", "Combustível", "Marketing", "Comissões", "Serviços terceirizados", "Outras despesas"];
 export const PAYMENT_METHODS: Record<string, string> = { PIX: "Pix", DINHEIRO: "Dinheiro", BOLETO: "Boleto", CARTAO: "Cartão", TRANSFERENCIA: "Transferência", CHEQUE: "Cheque" };
 
 /** Vencimento da folha de um mês (AAAA-MM): dia de pagamento do mês seguinte (limitado a 28). */
@@ -86,4 +86,10 @@ export function addDays(iso: string, n: number) {
   const d = new Date(`${iso}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
+}
+
+/** Comissão do parceiro sobre o valor recebido do cliente. */
+export function partnerCommission(received: number, percent: number) {
+  if (!(received > 0) || !(percent > 0)) return 0;
+  return round2((received * Math.min(percent, 100)) / 100);
 }

@@ -63,6 +63,16 @@ export function specsFor(item: { widthCm: number; heightCm: number; linearM: num
       { label: "Peças", value: number(i.pieces) },
       { label: "Equipe", value: `${number(i.team)} pessoa(s)` },
     );
+  } else if (c?.kind === "LOCACAO") {
+    const i = c.input;
+    if (i.equipment.trim()) specs.push({ label: "Equipamento", value: i.equipment.trim() });
+    specs.push({ label: "Diárias", value: number(i.days) });
+    if (i.deposit > 0) specs.push({ label: "Caução", value: `R$ ${number(i.deposit)}` });
+  } else if (c?.kind === "TERCEIRIZADO") {
+    specs.push({ label: "Execução", value: "terceirizada" });
+  } else if (c?.kind === "CORTE_TERCEIROS") {
+    const i = c.input;
+    specs.push({ label: "Corte", value: `${number(i.cutMeters)} m` }, { label: "Material", value: i.ownMaterialId ? `nosso, ${number(i.widthCm)} × ${number(i.heightCm)} cm` : "do cliente" });
   } else {
     if (item.widthCm > 0 && item.heightCm > 0) specs.push({ label: "Medidas", value: `${number(item.widthCm)} × ${number(item.heightCm)} cm` });
     if (item.linearM > 0) specs.push({ label: "Metros lineares", value: `${number(item.linearM)} m` });

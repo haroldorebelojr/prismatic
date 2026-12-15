@@ -28,6 +28,9 @@ export default async function EditQuotePage({ params }: PageProps<"/orcamentos/[
           deliveryDays: q.deliveryDays ?? "",
           notes: q.notes ?? "",
           discount: Number(q.discount),
+          partnerId: q.partnerId,
+          partnerCommissionPercent: Number(q.partnerCommissionPercent),
+          internalNotes: q.internalNotes ?? "",
           items: items.map((it) => ({
             key: `db${it.id}`,
             productId: it.productId,

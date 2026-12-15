@@ -1,7 +1,7 @@
 /** Financeiro ligado ao resto do sistema: orçamento aprovado, compras, folha. */
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { db, schema } from "../db";
-import { quoteReceivables, round2, statusAfterPayment } from "./finance";
+import { addDays, partnerCommission, quoteReceivables, round2, statusAfterPayment } from "./finance";
 import type { Tx } from "./operations-server";
 
 const fe = schema.financialEntries;
@@ -31,6 +31,37 @@ export async function createQuoteReceivables(tx: Tx, quoteId: number, userId: nu
       createdById: userId,
     })),
   );
+}
+
+/** Orçamento aprovado → conta a pagar de cada serviço terceirizado (não duplica). */
+export async function createOutsourcedPayables(tx: Tx, quoteId: number, userId: number | null) {
+  const [exists] = await tx
+    .select({ id: fe.id })
+    .from(fe)
+    .where(and(eq(fe.quoteId, quoteId), eq(fe.type, "PAGAR"), eq(fe.category, "Serviços terceirizados"), ne(fe.status, "CANCELADO")))
+    .limit(1);
+  if (exists) return;
+  const [q] = await tx.select().from(schema.quotes).where(eq(schema.quotes.id, quoteId));
+  if (!q) return;
+  const items = await tx.select().from(schema.quoteItems).where(eq(schema.quoteItems.quoteId, quoteId));
+  const [op] = await tx.select({ due: schema.productionOrders.dueDate }).from(schema.productionOrders).where(eq(schema.productionOrders.quoteId, quoteId));
+  const approved = (q.approvedAt ?? new Date()).toISOString().slice(0, 10);
+  const rows = items.flatMap((it) => {
+    if (it.calc?.kind !== "TERCEIRIZADO") return [];
+    const amount = round2(Number(it.calc.input.cost) * Number(it.quantity));
+    if (amount <= 0) return [];
+    return [{
+      type: "PAGAR" as const,
+      description: `Orçamento ${q.number}: ${it.description}`.slice(0, 200),
+      category: "Serviços terceirizados",
+      amount: String(amount),
+      dueDate: op?.due ?? addDays(approved, 15),
+      supplierId: it.calc.input.supplierId,
+      quoteId,
+      createdById: userId,
+    }];
+  });
+  if (rows.length) await tx.insert(fe).values(rows);
 }
 
 /** Orçamento desaprovado/cancelado: cancela o que ainda não foi recebido. */
@@ -84,16 +115,42 @@ export async function registerPayment(
   const [e] = await tx.select().from(fe).where(eq(fe.id, entryId)).for("update");
   if (!e || e.status === "CANCELADO") throw new Error("Título não encontrado ou cancelado.");
   if (!(p.amount > 0)) throw new Error("Informe o valor.");
-  await tx.insert(schema.financialPayments).values({ entryId, accountId: p.accountId, date: p.date, amount: String(p.amount), method: p.method, userId: p.userId });
+  const [pay] = await tx.insert(schema.financialPayments).values({ entryId, accountId: p.accountId, date: p.date, amount: String(p.amount), method: p.method, userId: p.userId }).returning({ id: schema.financialPayments.id });
   const paid = round2(Number(e.paidAmount) + p.amount);
   const status = statusAfterPayment(Number(e.amount), paid);
   await tx.update(fe).set({ paidAmount: String(paid), status, paidAt: status === "PAGO" ? p.date : null }).where(eq(fe.id, entryId));
+  if (e.type === "RECEBER" && e.quoteId) await createPartnerCommission(tx, e.quoteId, pay.id, p.amount, p.date, p.userId);
+}
+
+/** Cliente pagou → comissão do parceiro que indicou, proporcional ao que entrou (vence em 7 dias). */
+async function createPartnerCommission(tx: Tx, quoteId: number, paymentId: number, received: number, date: string, userId: number | null) {
+  const [q] = await tx
+    .select({ number: schema.quotes.number, partnerId: schema.quotes.partnerId, pct: schema.quotes.partnerCommissionPercent, partner: schema.partners.name })
+    .from(schema.quotes)
+    .leftJoin(schema.partners, eq(schema.partners.id, schema.quotes.partnerId))
+    .where(eq(schema.quotes.id, quoteId));
+  const amount = partnerCommission(received, Number(q?.pct ?? 0));
+  if (!q?.partnerId || amount <= 0) return;
+  await tx.insert(fe).values({
+    type: "PAGAR",
+    description: `Comissão ${q.partner}: orçamento ${q.number}`,
+    category: "Comissões",
+    amount: String(amount),
+    dueDate: addDays(date, 7),
+    partnerId: q.partnerId,
+    quoteId,
+    sourcePaymentId: paymentId,
+    notes: `${Number(q.pct).toLocaleString("pt-BR")}% sobre ${received.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })} recebidos do cliente.`,
+    createdById: userId,
+  });
 }
 
 /** Desfaz um pagamento lançado errado. */
 export async function deletePayment(tx: Tx, paymentId: number) {
   const [pay] = await tx.delete(schema.financialPayments).where(eq(schema.financialPayments.id, paymentId)).returning();
   if (!pay) return;
+  // comissão gerada por este recebimento: apaga se ainda não foi paga
+  await tx.delete(fe).where(and(eq(fe.sourcePaymentId, paymentId), eq(fe.status, "ABERTO")));
   const [e] = await tx.select().from(fe).where(eq(fe.id, pay.entryId));
   const paid = round2(Number(e.paidAmount) - Number(pay.amount));
   await tx.update(fe).set({ paidAmount: String(paid), status: statusAfterPayment(Number(e.amount), paid), paidAt: null }).where(eq(fe.id, e.id));

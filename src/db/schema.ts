@@ -57,6 +57,12 @@ export const settings = pgTable("settings", {
   catalogVersion: integer("catalog_version").notNull().default(1),
   /** % recebido na aprovação do orçamento; o resto vence na entrega. */
   downPaymentPercent: qty("down_payment_percent").notNull().default("50"),
+  /** IA: modelo usado pelos agentes e limite de gasto no mês (US$) */
+  aiModel: varchar("ai_model", { length: 40 }).notNull().default("claude-opus-5-5"),
+  aiMonthlyLimitUsd: money("ai_monthly_limit_usd").notNull().default("30"),
+  /** modelo do e-mail de envio do orçamento ({cliente}, {numero}, {titulo}, {total}, {validade}, {link}, {empresa}) */
+  quoteEmailSubject: varchar("quote_email_subject", { length: 200 }).notNull().default("Orçamento {numero} - {empresa}"),
+  quoteEmailBody: text("quote_email_body").notNull().default("Olá, {cliente}!\n\nSegue o orçamento {numero} ({titulo}), no valor de {total}, válido até {validade}.\n\nVeja os detalhes e aprove por este link:\n{link}\n\nQualquer dúvida, estamos à disposição.\n\n{empresa}"),
   /** Como o custo do insumo muda ao receber uma compra: MEDIO (média ponderada), ULTIMO (último preço) ou NAO. */
   costUpdateMode: varchar("cost_update_mode", { length: 10 }).notNull().default("MEDIO"),
   /** Parâmetros da calculadora de letra caixa (ver src/lib/calc-config.ts). */
@@ -114,6 +120,9 @@ export const productType = pgEnum("product_type", [
   "ADESIVO",
   "INSTALACAO",
   "OUTRO",
+  "LOCACAO",
+  "TERCEIRIZADO",
+  "CORTE_TERCEIROS",
 ]);
 
 /**
@@ -155,6 +164,21 @@ export const quoteStatus = pgEnum("quote_status", [
   "CANCELADO",
 ]);
 
+/** Parceiros que indicam clientes (cerimonialistas, arquitetos, decoradores...) e recebem comissão. */
+export const partners = pgTable("partners", {
+  id: serial("id").primaryKey(),
+  name: varchar("name", { length: 160 }).notNull(),
+  kind: varchar("kind", { length: 60 }),
+  document: varchar("document", { length: 30 }),
+  phone: varchar("phone", { length: 40 }),
+  email: varchar("email", { length: 160 }),
+  pixKey: varchar("pix_key", { length: 120 }),
+  commissionPercent: qty("commission_percent").notNull().default("10"),
+  active: boolean("active").notNull().default(true),
+  notes: text("notes"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const quotes = pgTable("quotes", {
   id: serial("id").primaryKey(),
   number: integer("number").notNull().unique(),
@@ -172,8 +196,29 @@ export const quotes = pgTable("quotes", {
   totalCost: money("total_cost").notNull().default("0"),
   createdById: integer("created_by_id").references(() => users.id),
   approvedAt: timestamp("approved_at", { withTimezone: true }),
+  /** parceiro que indicou e % de comissão dele neste orçamento (entra no preço) */
+  partnerId: integer("partner_id").references(() => partners.id, { onDelete: "set null" }),
+  partnerCommissionPercent: qty("partner_commission_percent").notNull().default("0"),
+  /** anotações internas (não saem na impressão nem no e-mail) */
+  internalNotes: text("internal_notes"),
+  /** link público para o cliente ver o orçamento */
+  publicToken: varchar("public_token", { length: 40 }).unique(),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Desenhos, plantas, fotos e PDFs do cliente, ligados ao orçamento (e à OP que nasce dele). */
+export const quoteAttachments = pgTable("quote_attachments", {
+  id: serial("id").primaryKey(),
+  quoteId: integer("quote_id").notNull().references(() => quotes.id, { onDelete: "cascade" }),
+  fileName: varchar("file_name", { length: 200 }).notNull(),
+  storedName: varchar("stored_name", { length: 80 }).notNull(),
+  mime: varchar("mime", { length: 100 }).notNull(),
+  size: integer("size").notNull(),
+  note: varchar("note", { length: 200 }),
+  userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const quoteItems = pgTable("quote_items", {
@@ -360,6 +405,9 @@ export const financialEntries = pgTable("financial_entries", {
   employeeId: integer("employee_id").references(() => employees.id, { onDelete: "set null" }),
   quoteId: integer("quote_id").references(() => quotes.id, { onDelete: "set null" }),
   purchaseOrderId: integer("purchase_order_id").references(() => purchaseOrders.id, { onDelete: "set null" }),
+  /** comissão de parceiro: de quem é e qual recebimento do cliente a gerou */
+  partnerId: integer("partner_id").references(() => partners.id, { onDelete: "set null" }),
+  sourcePaymentId: integer("source_payment_id"),
   notes: text("notes"),
   createdById: integer("created_by_id").references(() => users.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -431,4 +479,35 @@ export const timeEntries = pgTable("time_entries", {
   activity: varchar("activity", { length: 60 }).notNull(),
   notes: text("notes"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const agentKind = pgEnum("agent_kind", ["ASSISTENTE", "ORCAMENTO", "COMPRAS", "COBRANCA", "RESUMO"]);
+
+/** Cada vez que um agente de IA roda: entrada, saída, ferramentas usadas e custo. */
+export const agentRuns = pgTable("agent_runs", {
+  id: serial("id").primaryKey(),
+  agent: agentKind("agent").notNull(),
+  status: varchar("status", { length: 12 }).notNull().default("OK"), // OK | ERRO | RECUSADO
+  model: varchar("model", { length: 40 }).notNull(),
+  input: text("input"),
+  output: text("output"),
+  /** resultado estruturado (rascunho de orçamento, mensagens, prioridades...) */
+  result: jsonb("result").$type<unknown>(),
+  toolCalls: jsonb("tool_calls").$type<{ name: string; input: unknown }[]>().notNull().default([]),
+  inputTokens: integer("input_tokens").notNull().default(0),
+  outputTokens: integer("output_tokens").notNull().default(0),
+  costUsd: numeric("cost_usd", { precision: 10, scale: 4 }).notNull().default("0"),
+  conversationId: integer("conversation_id"),
+  userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Conversas com o assistente (histórico no formato da API). */
+export const aiConversations = pgTable("ai_conversations", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }),
+  title: varchar("title", { length: 160 }).notNull().default("Nova conversa"),
+  messages: jsonb("messages").$type<unknown[]>().notNull().default([]),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

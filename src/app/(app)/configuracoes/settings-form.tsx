@@ -47,6 +47,15 @@ export function SettingsForm({ s }: { s: S }) {
         <Field label="Condições comerciais (rodapé do orçamento)" className="md:col-span-6"><textarea name="quoteTerms" rows={4} defaultValue={v("quoteTerms")} className="input" /></Field>
       </div>
       <div className="card grid gap-4 p-6 md:grid-cols-6">
+        <h2 className="font-semibold md:col-span-6">E-mail do orçamento</h2>
+        <p className="text-sm text-slate-600 md:col-span-6">
+          Rascunho usado no botão “Enviar por e-mail”. Você ainda pode mudar o texto antes de cada envio. Campos trocados automaticamente:{" "}
+          <code>{"{cliente} {numero} {titulo} {total} {validade} {prazo} {link} {empresa}"}</code>. O <code>{"{link}"}</code> abre o orçamento online, onde o cliente pode aprovar.
+        </p>
+        <Field label="Assunto" className="md:col-span-6"><input name="quoteEmailSubject" defaultValue={v("quoteEmailSubject")} className="input" /></Field>
+        <Field label="Mensagem" className="md:col-span-6"><textarea name="quoteEmailBody" rows={9} defaultValue={v("quoteEmailBody")} className="input font-mono text-sm" /></Field>
+      </div>
+      <div className="card grid gap-4 p-6 md:grid-cols-6">
         <h2 className="font-semibold md:col-span-6">Estoque e compras</h2>
         <Field label="Ao receber uma compra, o custo do insumo..." className="md:col-span-3">
           <select name="costUpdateMode" defaultValue={v("costUpdateMode") || "MEDIO"} className="input">

@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui";
 import { ENTRY_STATUS_COLOR, ENTRY_STATUS_LABEL, PRODUCTION_STATUS_COLOR, PRODUCTION_STATUS_LABEL } from "@/lib/format";
 import { customerFiscalGaps, productFiscalGaps } from "@/lib/fiscal";
 import { inArray } from "drizzle-orm";
+import { Attachments } from "@/components/attachments";
 
 export default async function QuotePage({ params }: PageProps<"/orcamentos/[id]">) {
   const { id } = await params;
@@ -22,6 +23,7 @@ export default async function QuotePage({ params }: PageProps<"/orcamentos/[id]"
   const { q, c } = row;
   const items = await db.select().from(schema.quoteItems).where(eq(schema.quoteItems.quoteId, q.id)).orderBy(asc(schema.quoteItems.position));
   const profit = Number(q.total) - Number(q.totalCost);
+  const [partner] = q.partnerId ? await db.select().from(schema.partners).where(eq(schema.partners.id, q.partnerId)) : [];
   const [op] = await db.select().from(schema.productionOrders).where(eq(schema.productionOrders.quoteId, q.id));
   const receivables = await db.select().from(schema.financialEntries).where(eq(schema.financialEntries.quoteId, q.id)).orderBy(asc(schema.financialEntries.dueDate));
   const productIds = [...new Set(items.map((i) => i.productId).filter((x): x is number => x != null))];
@@ -39,6 +41,7 @@ export default async function QuotePage({ params }: PageProps<"/orcamentos/[id]"
         actions={
           <>
             <Link href={`/orcamentos/${q.id}/imprimir`} className="btn-secondary">Imprimir / PDF</Link>
+            <Link href={`/orcamentos/${q.id}/email`} className="btn-primary">Enviar por e-mail</Link>
             <Link href={`/orcamentos/${q.id}/editar`} className="btn-primary">Editar</Link>
           </>
         }
@@ -81,6 +84,8 @@ export default async function QuotePage({ params }: PageProps<"/orcamentos/[id]"
           )}
         </div>
       )}
+
+      <Attachments quoteId={q.id} />
 
       <div className="mb-6 grid gap-4 md:grid-cols-4">
         <div className="card p-4"><div className="text-xs text-slate-500">Cliente</div><Link href={`/clientes/${c.id}`} className="font-medium text-indigo-700 hover:underline">{c.name}</Link></div>
@@ -132,7 +137,16 @@ export default async function QuotePage({ params }: PageProps<"/orcamentos/[id]"
         <div className="card p-4"><span className="text-slate-500">Válido até</span> {dateBR(q.validUntil) || "—"}</div>
         <div className="card p-4"><span className="text-slate-500">Prazo</span> {q.deliveryDays ? `${q.deliveryDays} dias úteis` : "—"}</div>
       </div>
-      {q.notes && <div className="card mb-6 whitespace-pre-line p-4 text-sm">{q.notes}</div>}
+      {partner && (
+        <div className="card mb-6 p-4 text-sm">
+          <span className="text-slate-500">Indicado por</span>{" "}
+          <Link href={`/parceiros/${partner.id}`} className="font-medium text-indigo-700 hover:underline">{partner.name}</Link>
+          {partner.kind ? ` (${partner.kind})` : ""} · comissão de {number(q.partnerCommissionPercent)}% ={" "}
+          <b>{money((Number(q.total) * Number(q.partnerCommissionPercent)) / 100)}</b>, paga à medida que o cliente pagar
+        </div>
+      )}
+      {q.notes && <div className="card mb-6 whitespace-pre-line p-4 text-sm"><div className="mb-1 text-xs text-slate-500">Observações para o cliente</div>{q.notes}</div>}
+      {q.internalNotes && <div className="card mb-6 whitespace-pre-line border-amber-200 bg-amber-50/50 p-4 text-sm"><div className="mb-1 text-xs text-amber-700">Anotações internas (não saem para o cliente)</div>{q.internalNotes}</div>}
 
       <div className="card flex flex-wrap items-center gap-2 p-4">
         <span className="mr-2 text-sm text-slate-500">Mudar status:</span>

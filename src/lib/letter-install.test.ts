@@ -107,3 +107,21 @@ describe("instalação", () => {
     expect(p.unitPrice).toBeLessThan(2380);
   });
 });
+
+import { deriveCalcItem as derive2 } from "./item-calc";
+describe("locação, terceirizado e corte para terceiros", () => {
+  const ctx2 = { letter: { cutMinutesPerM: 2 } as never, install: {} as never, materials: new Map([[7, { id: 7, name: "Acrílico 3mm", unit: "M2" as const, unitCost: 200 }]]), laborHourCost: 30 };
+  it("locação: custo e preço por diárias", () => {
+    const d = derive2({ kind: "LOCACAO", input: { equipment: "Neon", dailyPrice: 300, days: 2, setupPrice: 150, dailyCost: 50, setupCost: 20, deposit: 500 } }, ctx2);
+    expect(d.extraCost).toBe(120);
+    expect(d.fixedUnitPrice).toBe(750);
+  });
+  it("terceirizado: custo do terceiro", () => {
+    expect(derive2({ kind: "TERCEIRIZADO", input: { service: "Montagem", supplierId: null, cost: 400 } }, ctx2).extraCost).toBe(400);
+  });
+  it("corte para terceiros: tempo de máquina e chapa opcional", () => {
+    const d = derive2({ kind: "CORTE_TERCEIROS", input: { cutMeters: 12, setupMinutes: 10, ownMaterialId: 7, widthCm: 100, heightCm: 50 } }, ctx2);
+    expect(d.machineMinutes).toBe(34);
+    expect(d.materials[0].factor).toBe(0.5);
+  });
+});

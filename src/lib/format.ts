@@ -4,6 +4,8 @@ const dateFmt = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo"
 
 export const money = (v: number | string | null | undefined) => brl.format(Number(v ?? 0));
 export const number = (v: number | string | null | undefined) => num.format(Number(v ?? 0));
+const dateTimeFmt = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
+export const dateTimeBR = (v: Date | string | null | undefined) => (v ? dateTimeFmt.format(new Date(v)) : "");
 export const dateBR = (v: Date | string | null | undefined) => {
   if (!v) return "";
   const d = typeof v === "string" ? new Date(v.length === 10 ? `${v}T12:00:00` : v) : v;
@@ -19,6 +21,9 @@ export const PRODUCT_TYPE_LABEL: Record<string, string> = {
   PLACA: "Placa / fachada",
   ADESIVO: "Adesivo",
   INSTALACAO: "Instalação",
+  LOCACAO: "Locação de equipamento",
+  TERCEIRIZADO: "Serviço terceirizado",
+  CORTE_TERCEIROS: "Corte para terceiros",
   OUTRO: "Outro",
 };
 

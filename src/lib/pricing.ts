@@ -23,6 +23,8 @@ export type PricingSettings = {
   wastePercent: number;
   taxPercent: number;
   commissionPercent: number;
+  /** comissão do parceiro que indicou este orçamento (entra no preço como a comissão de venda) */
+  partnerCommissionPercent?: number;
 };
 
 export type MaterialLineInput = {
@@ -47,6 +49,8 @@ export type ItemInput = {
   /** Aluguel de equipamento e taxas: repassados com margem menor. */
   passThroughCost?: number;
   passThroughMarginPercent?: number;
+  /** Preço de tabela (ex.: diária de locação). Quando > 0, é o preço; só a comissão do parceiro é somada. */
+  fixedUnitPrice?: number;
 };
 
 export type MaterialLineResult = MaterialLineInput & {
@@ -115,16 +119,17 @@ export function priceItem(item: ItemInput, settings: PricingSettings): ItemResul
   const unitCost = ownCost + passThroughCost;
 
   const deductionsPercent = Math.min(
-    safe(item.marginPercent) + safe(settings.taxPercent) + safe(settings.commissionPercent),
+    safe(item.marginPercent) + safe(settings.taxPercent) + safe(settings.commissionPercent) + safe(settings.partnerCommissionPercent ?? 0),
     MAX_DEDUCTIONS,
   );
   const passDeductions = Math.min(
-    safe(item.passThroughMarginPercent ?? 0) + safe(settings.taxPercent) + safe(settings.commissionPercent),
+    safe(item.passThroughMarginPercent ?? 0) + safe(settings.taxPercent) + safe(settings.commissionPercent) + safe(settings.partnerCommissionPercent ?? 0),
     MAX_DEDUCTIONS,
   );
-  const unitPrice = round2(
-    ownCost / (1 - deductionsPercent / 100) + passThroughCost / (1 - passDeductions / 100),
-  );
+  const fixed = safe(item.fixedUnitPrice ?? 0);
+  const unitPrice = fixed
+    ? round2(fixed / (1 - Math.min(safe(settings.partnerCommissionPercent ?? 0), MAX_DEDUCTIONS) / 100))
+    : round2(ownCost / (1 - deductionsPercent / 100) + passThroughCost / (1 - passDeductions / 100));
   const quantity = safe(item.quantity);
 
   return {

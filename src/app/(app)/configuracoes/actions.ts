@@ -38,6 +38,8 @@ export async function saveSettings(_prev: { ok?: boolean; error?: string } | und
       commissionPercent: String(commission),
       quoteValidityDays: Math.round(n("quoteValidityDays") ?? 15),
       quoteTerms: t("quoteTerms"),
+      ...(t("quoteEmailSubject") ? { quoteEmailSubject: t("quoteEmailSubject")!.slice(0, 200) } : {}),
+      ...(t("quoteEmailBody") ? { quoteEmailBody: t("quoteEmailBody")! } : {}),
       costUpdateMode: ["MEDIO", "ULTIMO", "NAO"].includes(String(f.get("costUpdateMode"))) ? String(f.get("costUpdateMode")) : "MEDIO",
       downPaymentPercent: String(Math.min(100, Math.max(0, n("downPaymentPercent") ?? 50))),
       updatedAt: new Date(),

@@ -57,6 +57,13 @@
       "when": 1797301835813,
       "tag": "0007_fiscal_data",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797303173437,
+      "tag": "0008_etapa4_ia_parceiros_anexos",
+      "breakpoints": true
     }
   ]
 }
