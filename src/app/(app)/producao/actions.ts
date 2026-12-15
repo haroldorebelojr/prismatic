@@ -17,7 +17,7 @@ function refresh(id?: number) {
   if (id) revalidatePath(`/producao/${id}`);
 }
 
-/** Avança ou volta uma etapa. Ao entrar em produção, dá baixa nos insumos. */
+/** Avança ou volta uma etapa. Ao entrar em produção, dá baixa nos insumos; ao voltar para "Aguardando", devolve. */
 export async function moveProduction(f: FormData) {
   const user = await requireRole("ADMIN", "PRODUCAO");
   const id = Number(f.get("id"));
@@ -31,13 +31,18 @@ export async function moveProduction(f: FormData) {
     if (flowIdx(to) >= flowIdx("PRODUCAO")) {
       await issueMaterials(tx, id, user.id);
       if (!op.startedAt) patch.startedAt = new Date();
+    } else {
+      await reverseMaterials(tx, id, user.id);
+      patch.startedAt = null;
     }
     if (to === "PRONTO" && !op.finishedAt) patch.finishedAt = new Date();
     if (to === "ENTREGUE") patch.deliveredAt = new Date();
+    if (flowIdx(to) < flowIdx("PRONTO")) patch.finishedAt = null;
     if (flowIdx(to) < flowIdx("ENTREGUE")) patch.deliveredAt = null;
     await tx.update(schema.productionOrders).set(patch).where(eq(schema.productionOrders.id, id));
   });
   refresh(id);
+  revalidatePath("/producao/entregues");
 }
 
 /** Cancela e devolve ao estoque o que já tinha sido baixado. */

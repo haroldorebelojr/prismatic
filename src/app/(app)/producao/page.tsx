@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Badge, PageHeader } from "@/components/ui";
 import { dateBR, PRODUCTION_FLOW, PRODUCTION_STATUS_COLOR, PRODUCTION_STATUS_LABEL, todayISO } from "@/lib/format";
+import { neighborStages } from "@/lib/production-flow";
 import { moveProduction } from "./actions";
 import { listOrders } from "./queries";
 
@@ -32,9 +33,7 @@ export default async function ProductionBoard() {
               <div className="space-y-2">
                 {list.map(({ o, customer, items, short, hasInstall }) => {
                   const isLate = o.dueDate && o.dueDate < today;
-                  const idx = PRODUCTION_FLOW.indexOf(col);
-                  let next: string | undefined = PRODUCTION_FLOW[idx + 1];
-                  if (next === "INSTALACAO" && !hasInstall) next = "ENTREGUE";
+                  const { prev, next } = neighborStages(col, hasInstall);
                   return (
                     <article key={o.id} className={`card p-3 text-sm ${o.priority ? "ring-2 ring-amber-400" : ""}`}>
                       <div className="flex items-start justify-between gap-2">
@@ -48,13 +47,22 @@ export default async function ProductionBoard() {
                         {short.length > 0 && <Badge label="falta insumo" color="bg-rose-100 text-rose-800" />}
                         {o.priority > 0 && <Badge label="urgente" color="bg-amber-100 text-amber-800" />}
                       </div>
-                      {next && (
-                        <form action={moveProduction} className="mt-2">
-                          <input type="hidden" name="id" value={o.id} />
-                          <input type="hidden" name="to" value={next} />
-                          <button className="w-full rounded-md bg-slate-50 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50">→ {PRODUCTION_STATUS_LABEL[next]}</button>
-                        </form>
-                      )}
+                      <div className="mt-2 flex gap-1">
+                        {prev && (
+                          <form action={moveProduction}>
+                            <input type="hidden" name="id" value={o.id} />
+                            <input type="hidden" name="to" value={prev} />
+                            <button title={`Voltar para ${PRODUCTION_STATUS_LABEL[prev]}`} aria-label={`Voltar OP ${o.number} para ${PRODUCTION_STATUS_LABEL[prev]}`} className="rounded-md bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-200">← Voltar</button>
+                          </form>
+                        )}
+                        {next && (
+                          <form action={moveProduction} className="min-w-0 flex-1">
+                            <input type="hidden" name="id" value={o.id} />
+                            <input type="hidden" name="to" value={next} />
+                            <button className="w-full rounded-md bg-slate-50 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50">→ {PRODUCTION_STATUS_LABEL[next]}</button>
+                          </form>
+                        )}
+                      </div>
                     </article>
                   );
                 })}
@@ -65,7 +73,7 @@ export default async function ProductionBoard() {
         })}
       </div>
       <p className="mt-4 text-xs text-slate-500">
-        Ao passar para <Badge label={PRODUCTION_STATUS_LABEL.PRODUCAO} color={PRODUCTION_STATUS_COLOR.PRODUCAO} /> o sistema dá baixa dos insumos no estoque. Cancelar a ordem devolve o que foi baixado.
+        Ao passar para <Badge label={PRODUCTION_STATUS_LABEL.PRODUCAO} color={PRODUCTION_STATUS_COLOR.PRODUCAO} /> o sistema dá baixa dos insumos no estoque. Voltar para <Badge label={PRODUCTION_STATUS_LABEL.AGUARDANDO} color={PRODUCTION_STATUS_COLOR.AGUARDANDO} /> ou cancelar a ordem devolve o que foi baixado.
       </p>
     </>
   );

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Badge, PageHeader } from "@/components/ui";
 import { dateBR, number, PRODUCT_TYPE_LABEL, PRODUCTION_FLOW, PRODUCTION_STATUS_COLOR, PRODUCTION_STATUS_LABEL, todayISO, UNIT_LABEL } from "@/lib/format";
 import { stockRows } from "@/lib/operations-server";
+import { neighborStages } from "@/lib/production-flow";
 import { cancelProduction, issueNow, moveProduction, toggleItemDone, updateProduction } from "../actions";
 import { listOrders } from "../queries";
 import { TimeEntries } from "../../rh/time-entries";
@@ -19,11 +20,7 @@ export default async function ProductionOrderPage({ params }: PageProps<"/produc
   if (!order) notFound();
   const { o, customer, quoteNumber, items, requirements, hasInstall } = order;
   const stock = await stockRows(requirements.map((r) => r.materialId));
-  const idx = PRODUCTION_FLOW.indexOf(o.status as (typeof PRODUCTION_FLOW)[number]);
-  let next: string | undefined = idx >= 0 ? PRODUCTION_FLOW[idx + 1] : undefined;
-  if (next === "INSTALACAO" && !hasInstall) next = "ENTREGUE";
-  let prev: string | undefined = idx > 0 ? PRODUCTION_FLOW[idx - 1] : undefined;
-  if (prev === "INSTALACAO" && !hasInstall) prev = "PRONTO";
+  const { prev, next } = neighborStages(o.status, hasInstall);
   const late = o.dueDate && o.dueDate < todayISO() && !["ENTREGUE", "CANCELADO"].includes(o.status);
   const machine = items.reduce((s, i) => s + Number(i.machineMinutes), 0);
   const labor = items.reduce((s, i) => s + Number(i.laborMinutes), 0);
@@ -56,7 +53,7 @@ export default async function ProductionOrderPage({ params }: PageProps<"/produc
         </p>
       )}
       <div className="mb-6 flex flex-wrap items-center gap-2">
-        {prev && o.status !== "CANCELADO" && move(prev, `← ${PRODUCTION_STATUS_LABEL[prev]}`)}
+        {prev && o.status !== "CANCELADO" && move(prev, `← Voltar para ${PRODUCTION_STATUS_LABEL[prev]}`)}
         {next && o.status !== "CANCELADO" && move(next, `${PRODUCTION_STATUS_LABEL[next]} →`, true)}
         {o.status === "CANCELADO" && move("AGUARDANDO", "Reabrir ordem", true)}
         <span className="flex-1" />
