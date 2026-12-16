@@ -1,0 +1,16 @@
+# Caddy: recebe o acesso pelo domínio, cria e renova o certificado HTTPS
+# (Let's Encrypt) sozinho e repassa para o sistema.
+{$DOMAIN} {
+	encode zstd gzip
+	# anexos de até 25 MB
+	request_body {
+		max_size 30MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	reverse_proxy app:3000
+}

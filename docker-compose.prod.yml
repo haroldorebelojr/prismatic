@@ -1,0 +1,75 @@
+# Complemento para a VPS. Use junto com o docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# (o instalar.sh grava COMPOSE_FILE no .env, então na VPS basta "docker compose up -d").
+#
+# O que muda em relação ao computador local:
+# - o Caddy fica na frente, na porta 80/443, e tira o certificado HTTPS sozinho;
+# - o sistema e o banco não ficam abertos para a internet;
+# - senhas e chave de sessão são obrigatórias (vêm do .env);
+# - backup automático todo dia na pasta ./backups.
+services:
+  db:
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD no .env}
+
+  app:
+    environment:
+      DATABASE_URL: postgres://prismatic:${DB_PASSWORD:?Defina DB_PASSWORD no .env}@db:5432/prismatic
+      AUTH_SECRET: ${AUTH_SECRET:?Defina AUTH_SECRET no .env}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?Defina ADMIN_EMAIL no .env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Defina ADMIN_PASSWORD no .env}
+      SEED_DEMO: ${SEED_DEMO:-false}
+      PUBLIC_URL: https://${DOMAIN:?Defina DOMAIN no .env}
+      COOKIE_SECURE: "true"
+    # sem porta aberta: só o Caddy fala com o sistema
+    ports: !reset []
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+    logging: &logs
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [app]
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    logging: *logs
+
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: prismatic
+      PGPASSWORD: ${DB_PASSWORD}
+      PGDATABASE: prismatic
+      BACKUP_HORA: ${BACKUP_HORA:-03}
+      BACKUP_DIAS: ${BACKUP_DIAS:-14}
+      TZ: ${TZ:-America/Sao_Paulo}
+    volumes:
+      - ./deploy/backup.sh:/backup.sh:ro
+      - ./backups:/backups
+      - uploads:/uploads:ro
+    entrypoint: ["sh", "/backup.sh", "loop"]
+    logging: *logs
+
+volumes:
+  caddy_data:
+  caddy_config:
