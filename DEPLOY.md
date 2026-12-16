@@ -40,9 +40,8 @@ cd prismatic
 sudo bash deploy/instalar.sh
 ```
 
-O repositório é privado: o `git clone` vai pedir usuário e senha do GitHub. Use seu usuário e,
-como senha, um **token** criado em GitHub → Settings → Developer settings → Personal access tokens
-(com acesso de leitura ao repositório `prismatic`).
+(Se um dia o repositório ficar privado, o `git clone` vai pedir usuário e, como senha, um **token**
+criado em GitHub → Settings → Developer settings → Personal access tokens.)
 
 O instalador pergunta o **domínio** (`sistema.suaempresa.com.br`) e o **e-mail do administrador**,
 instala o Docker, liga o firewall, gera as senhas e sobe o sistema.
