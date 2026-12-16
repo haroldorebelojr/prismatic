@@ -24,7 +24,10 @@ mostrar() {
 }
 [ "${1:-}" = "--mostrar" ] && { mostrar; exit 0; }
 
-DOMAIN="${1:-}"
+# Aceita o que for digitado ("https://site.com.br/", "http://1.2.3.4:8080"...) e fica só com o nome.
+DOMAIN=$(printf '%s' "${1:-}" | tr -d '[:space:]' | sed -E 's#^[a-zA-Z]+://##; s#/.*$##; s#:[0-9]+$##' | tr 'A-Z' 'a-z')
+# Um IP não é domínio: usa o acesso provisório pelo IP.
+if printf '%s' "$DOMAIN" | grep -Eq '^[0-9]+(\.[0-9]+){3}$'; then DOMAIN=""; fi
 # remove o bloco de endereço antigo e escreve o novo no fim do .env
 sed -i '/^# --- endereço ---/,$d' .env
 if [ -z "$DOMAIN" ]; then
@@ -41,6 +44,8 @@ APP_PORT=$APP_PORT
 PUBLIC_URL=http://$IP:$APP_PORT
 COOKIE_SECURE=false
 ENV
+  # se o firewall ufw estiver ligado, libera a porta
+  if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then ufw allow "$APP_PORT/tcp" >/dev/null; fi
 else
   APP_PORT=3100
   docker compose ps -q app 2>/dev/null | grep -q . && docker compose stop app caddy >/dev/null 2>&1 || true

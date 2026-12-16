@@ -24,7 +24,8 @@ fi
 
 echo "== 3/5 Configuração (.env)"
 if [ ! -f .env ]; then
-  read -rp "Domínio do sistema (ex.: sistema.suaempresa.com.br) ou Enter para usar o IP por enquanto: " DOMAIN
+  echo "  Sem domínio ainda? Só aperte Enter (o sistema abre pelo IP da VPS, na porta 8080)."
+  read -rp "Domínio do sistema (ex.: sistema.suaempresa.com.br): " DOMAIN
   read -rp "E-mail do administrador (seu login): " ADMIN_EMAIL
   ADMIN_PASSWORD=$(openssl rand -base64 18 | tr -d '/+=' | cut -c1-16)
   cat > .env <<ENV
