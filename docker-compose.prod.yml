@@ -20,11 +20,14 @@ services:
       ADMIN_EMAIL: ${ADMIN_EMAIL:?Defina ADMIN_EMAIL no .env}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Defina ADMIN_PASSWORD no .env}
       SEED_DEMO: ${SEED_DEMO:-false}
-      PUBLIC_URL: https://${DOMAIN:?Defina DOMAIN no .env}
-      COOKIE_SECURE: "true"
-    # só acessível de dentro da própria VPS (pelo Caddy ou pelo Nginx que já existir)
+      # endereço do sistema (link do orçamento enviado ao cliente)
+      PUBLIC_URL: ${PUBLIC_URL:?Defina PUBLIC_URL no .env}
+      # true com HTTPS (domínio); false só no acesso provisório pelo IP
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+    # Com domínio: APP_BIND=127.0.0.1, só o Caddy/Nginx da VPS fala com o sistema.
+    # Acesso provisório pelo IP: APP_BIND=0.0.0.0 e o sistema abre em http://IP:APP_PORT
     ports: !override
-      - "127.0.0.1:${APP_PORT:-3100}:3000"
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-3100}:3000"
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health || exit 1"]
       interval: 30s
@@ -44,7 +47,7 @@ services:
     restart: unless-stopped
     depends_on: [app]
     environment:
-      DOMAIN: ${DOMAIN}
+      DOMAIN: ${DOMAIN:-}
     ports:
       - "80:80"
       - "443:443"

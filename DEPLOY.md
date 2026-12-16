@@ -7,13 +7,13 @@ O sistema roda na VPS do mesmo jeito que no seu computador (Docker), com três c
 
 1. **Uma VPS com Ubuntu 22.04 ou 24.04**, com pelo menos **2 GB de RAM** e 40 GB de disco
    (Hostinger, Contabo, DigitalOcean, Hetzner, Locaweb... qualquer uma serve).
-2. **Um domínio** (ex.: `suaempresa.com.br`, comprado no Registro.br ou outro).
-   Vamos usar um subdomínio, como `sistema.suaempresa.com.br`.
+2. **Um domínio** (ex.: `suaempresa.com.br`), **opcional no começo**: sem ele o sistema abre
+   pelo IP, em `http://IP-DA-VPS:8080`, e o domínio é ligado depois com um comando.
 3. O **IP da VPS** e o acesso de root (o provedor manda por e-mail ou mostra no painel).
 
 ## Passo a passo
 
-### 1. Apontar o domínio para a VPS
+### 1. Apontar o domínio para a VPS (pule se ainda não tem domínio)
 
 No painel onde está o DNS do domínio (Registro.br, Cloudflare, Hostinger...), crie um registro:
 
@@ -26,6 +26,7 @@ Pode levar de alguns minutos a algumas horas para valer.
 
 ### 2. Entrar na VPS
 
+- **Hostinger:** no hPanel, abra a VPS e clique em **Terminal do navegador** (já entra como root).
 - **Mac:** abra o Terminal e digite `ssh root@IP-DA-VPS`
 - **Windows:** abra o PowerShell e digite o mesmo comando.
 
@@ -43,7 +44,7 @@ sudo bash deploy/instalar.sh
 (Se um dia o repositório ficar privado, o `git clone` vai pedir usuário e, como senha, um **token**
 criado em GitHub → Settings → Developer settings → Personal access tokens.)
 
-O instalador pergunta o **domínio** (`sistema.suaempresa.com.br`) e o **e-mail do administrador**,
+O instalador pergunta o **domínio** (`sistema.suaempresa.com.br`, ou só Enter para usar o IP) e o **e-mail do administrador**,
 instala o Docker, liga o firewall, gera as senhas e sobe o sistema.
 No fim ele mostra a **senha inicial do administrador: anote**.
 
@@ -57,7 +58,18 @@ O firewall também não é ligado nem alterado se estiver desligado.
 
 ### 4. Abrir
 
-Acesse `https://sistema.suaempresa.com.br` e entre com o e-mail e a senha mostrados.
+Acesse o endereço que o instalador mostrou no fim (`https://sistema.suaempresa.com.br`
+ou `http://IP-DA-VPS:8080`) e entre com o e-mail e a senha mostrados.
+
+> Pelo IP não tem cadeado (HTTPS): o que você digita vai sem criptografia. Serve para começar,
+> mas ligue um domínio assim que puder.
+
+### Ligar o domínio depois
+
+1. Crie o registro A do passo 1 apontando para o IP da VPS e espere valer.
+2. Na VPS, na pasta `prismatic`: `sudo bash deploy/ligar-dominio.sh sistema.suaempresa.com.br`
+
+Os dados continuam os mesmos; só muda o endereço (e passa a ter cadeado).
 
 ### 5. Ligar a IA e o e-mail (opcional)
 
@@ -79,6 +91,7 @@ Todos os comandos abaixo são na VPS, dentro da pasta `prismatic`.
 | Ver se está tudo rodando | `docker compose ps` |
 | Ver o que o sistema está dizendo | `docker compose logs -f app` |
 | Reiniciar | `docker compose restart app` |
+| Ver ou trocar o endereço | `sudo bash deploy/ligar-dominio.sh --mostrar` |
 
 **Backup:** todo dia às 3h (horário de Brasília) o banco e os anexos são salvos em `backups/`,
 guardando os últimos 14 dias (mude `BACKUP_HORA` e `BACKUP_DIAS` no `.env`).
