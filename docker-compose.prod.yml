@@ -3,7 +3,8 @@
 # (o instalar.sh grava COMPOSE_FILE no .env, então na VPS basta "docker compose up -d").
 #
 # O que muda em relação ao computador local:
-# - o Caddy fica na frente, na porta 80/443, e tira o certificado HTTPS sozinho;
+# - o Caddy fica na frente, na porta 80/443, e tira o certificado HTTPS sozinho
+#   (ou, se a VPS já tem outro site, o Nginx dela faz esse papel);
 # - o sistema e o banco não ficam abertos para a internet;
 # - senhas e chave de sessão são obrigatórias (vêm do .env);
 # - backup automático todo dia na pasta ./backups.
@@ -21,8 +22,9 @@ services:
       SEED_DEMO: ${SEED_DEMO:-false}
       PUBLIC_URL: https://${DOMAIN:?Defina DOMAIN no .env}
       COOKIE_SECURE: "true"
-    # sem porta aberta: só o Caddy fala com o sistema
-    ports: !reset []
+    # só acessível de dentro da própria VPS (pelo Caddy ou pelo Nginx que já existir)
+    ports: !override
+      - "127.0.0.1:${APP_PORT:-3100}:3000"
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health || exit 1"]
       interval: 30s
@@ -33,7 +35,11 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
+  # Só sobe quando COMPOSE_PROFILES=caddy (VPS sem outro site nas portas 80/443).
+  # Se a VPS já tem Nginx/painel nas portas 80/443, ele fica desligado e o
+  # Nginx repassa o domínio para 127.0.0.1:APP_PORT (veja deploy/nginx-exemplo.conf).
   caddy:
+    profiles: [caddy]
     image: caddy:2-alpine
     restart: unless-stopped
     depends_on: [app]

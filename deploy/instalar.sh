@@ -19,19 +19,34 @@ if [ "$(swapon --show | wc -l)" = "0" ] && [ "$(free -m | awk '/Mem:/{print $2}'
   grep -q '/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
 fi
 
-echo "== 3/5 Firewall (só SSH, HTTP e HTTPS)"
-if command -v ufw >/dev/null; then
-  ufw allow OpenSSH >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443 >/dev/null
-  ufw --force enable >/dev/null
+echo "== 3/5 Portas e firewall"
+# Se outro site já usa as portas 80/443 (Nginx, painel da hospedagem...), não mexemos nele:
+# o sistema fica em 127.0.0.1:APP_PORT e o Nginx existente repassa o domínio para lá.
+if ss -ltnH '( sport = :80 or sport = :443 )' | grep -q .; then
+  PROXY=existente
+  echo "  As portas 80/443 já estão em uso por outro programa: vou usar o servidor web que já existe."
+else
+  PROXY=caddy
+fi
+# Firewall: só acrescenta as regras se o ufw já estiver ligado (não liga sozinho
+# para não bloquear o outro sistema que roda nesta VPS).
+if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
+  ufw allow 80/tcp >/dev/null; ufw allow 443 >/dev/null
 fi
 
 echo "== 4/5 Configuração (.env)"
 if [ ! -f .env ]; then
   read -rp "Domínio do sistema (ex.: sistema.suaempresa.com.br): " DOMAIN
   read -rp "E-mail do administrador (seu login): " ADMIN_EMAIL
+  APP_PORT=3100
+  while ss -ltnH "( sport = :$APP_PORT )" | grep -q .; do APP_PORT=$((APP_PORT+1)); done
+  if [ "$PROXY" = "caddy" ]; then PERFIS="COMPOSE_PROFILES=caddy"; else PERFIS="# COMPOSE_PROFILES=caddy  (desligado: o Nginx da VPS cuida do HTTPS)"; fi
   ADMIN_PASSWORD=$(openssl rand -base64 18 | tr -d '/+=' | cut -c1-16)
   cat > .env <<ENV
 COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
+$PERFIS
+# porta interna (só 127.0.0.1) onde o sistema atende
+APP_PORT=$APP_PORT
 DOMAIN=$DOMAIN
 ADMIN_EMAIL=$ADMIN_EMAIL
 ADMIN_PASSWORD=$ADMIN_PASSWORD
@@ -65,4 +80,11 @@ mkdir -p backups
 echo "== 5/5 Subindo o sistema (a primeira vez demora alguns minutos)"
 docker compose up -d --build
 echo
-echo "Pronto. Abra https://$(grep ^DOMAIN= .env | cut -d= -f2) (o certificado HTTPS pode levar 1 minuto)."
+DOMINIO=$(grep ^DOMAIN= .env | cut -d= -f2)
+if grep -q '^COMPOSE_PROFILES=caddy' .env; then
+  echo "Pronto. Abra https://$DOMINIO (o certificado HTTPS pode levar 1 minuto)."
+else
+  PORTA=$(grep ^APP_PORT= .env | cut -d= -f2)
+  echo "Sistema rodando em 127.0.0.1:$PORTA."
+  echo "Falta ligar o domínio $DOMINIO no Nginx desta VPS: veja deploy/nginx-exemplo.conf"
+fi

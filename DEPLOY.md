@@ -47,6 +47,14 @@ O instalador pergunta o **domínio** (`sistema.suaempresa.com.br`) e o **e-mail 
 instala o Docker, liga o firewall, gera as senhas e sobe o sistema.
 No fim ele mostra a **senha inicial do administrador: anote**.
 
+### VPS que já tem outro site
+
+O instalador percebe sozinho se as portas 80/443 já estão em uso (Nginx, painel da hospedagem...).
+Nesse caso ele **não mexe no outro sistema**: o Prismatic fica só por dentro da VPS (em `127.0.0.1:3100`)
+e você liga o domínio no servidor web que já existe, seguindo `deploy/nginx-exemplo.conf`
+(ou criando um "reverse proxy" para `http://127.0.0.1:3100` no painel, se houver um).
+O firewall também não é ligado nem alterado se estiver desligado.
+
 ### 4. Abrir
 
 Acesse `https://sistema.suaempresa.com.br` e entre com o e-mail e a senha mostrados.
