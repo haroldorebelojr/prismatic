@@ -14,7 +14,7 @@ const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
 function refresh(id?: number) {
   revalidatePath("/financeiro", "layout");
-  revalidatePath("/");
+  revalidatePath("/painel");
   if (id) revalidatePath(`/financeiro/${id}`);
 }
 

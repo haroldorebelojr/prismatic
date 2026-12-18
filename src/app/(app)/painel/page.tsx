@@ -84,9 +84,16 @@ export default async function Dashboard() {
     { label: "Estoque abaixo do mínimo", value: String(lowStock.length), sub: "veja a sugestão de compra", href: "/compras/sugestao", alert: lowStock.length > 0 },
   ];
 
+  const [{ newLeads }] = await db.select({ newLeads: sql<number>`count(*)::int` }).from(schema.siteLeads).where(eq(schema.siteLeads.status, "NOVO"));
   return (
     <>
       <PageHeader title="Painel" actions={<LinkButton href="/orcamentos/novo">Novo orçamento</LinkButton>} />
+      {newLeads > 0 && (
+        <Link href="/site?status=NOVO" className="mb-4 flex items-center justify-between rounded-lg border border-fuchsia-200 bg-fuchsia-50 px-4 py-3 text-sm text-fuchsia-900 hover:bg-fuchsia-100">
+          <span><strong>{newLeads}</strong> {newLeads === 1 ? "pedido novo chegou" : "pedidos novos chegaram"} pelo site.</span>
+          <span className="font-medium">Ver pedidos →</span>
+        </Link>
+      )}
       <DailySummary />
       <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {cards.map((c) => (

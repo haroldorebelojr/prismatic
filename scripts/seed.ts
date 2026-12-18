@@ -457,6 +457,41 @@ export async function seedStage4() {
   console.log("✓ Simulação da etapa 4: 2 parceiros");
 }
 
+/** Site: trabalhos de exemplo (marcados como exemplo, sem foto) e dois pedidos recebidos. */
+export async function seedSite() {
+  const [cfg] = await db.select({ demoCleared: settings.demoCleared }).from(settings);
+  if (cfg?.demoCleared) return;
+  const [{ count }] = await db.select({ count: sql<number>`count(*)::int` }).from(schema.portfolioItems);
+  if (count > 0) return;
+  const year = new Date().getFullYear();
+  await db.insert(schema.portfolioItems).values([
+    { slug: "exemplo-neon-cafeteria", title: "Neon Bom Dia · Cafeteria", category: "NEON", accent: "#ff3d9a", featured: true, position: 1, demo: true, year, location: "Campinas - SP",
+      summary: "Neon cursivo rosa sobre acrílico cristal para a parede principal do salão.", description: "Trabalho de exemplo. Troque por um trabalho real em Sistema > Site > Portfólio." },
+    { slug: "exemplo-letra-caixa-aurora", title: "Aurora · Letra caixa backlight", category: "LETRA_CAIXA", accent: "#ffb020", featured: true, position: 2, demo: true, year, location: "Valinhos - SP",
+      summary: "Letras em PETG impresso em 3D com backlight âmbar, instaladas a 5 m de altura.", description: "Trabalho de exemplo. Troque por um trabalho real em Sistema > Site > Portfólio." },
+    { slug: "exemplo-display-acrilico", title: "Display Lumen · Acrílico", category: "ACRILICO", accent: "#38d9ff", featured: true, position: 3, demo: true, year,
+      summary: "Expositor em camadas de acrílico cristal e azul, cortado e gravado a laser.", description: "Trabalho de exemplo." },
+    { slug: "exemplo-sinalizacao-clinica", title: "Clínica Vida · Sinalização", category: "SINALIZACAO", accent: "#7cff6b", featured: true, position: 4, demo: true, year,
+      summary: "Placas de porta e direcionais em acrílico com impressão UV.", description: "Trabalho de exemplo." },
+    { slug: "exemplo-casamento-neon", title: "Julia & Pedro · Casamento", category: "EVENTOS", accent: "#ffd9a0", featured: true, position: 5, demo: true, year,
+      summary: "Neon com os nomes dos noivos, locado para a cerimônia e a festa.", description: "Trabalho de exemplo." },
+    { slug: "exemplo-fachada-mercado", title: "Empório Norte · Fachada", category: "FACHADA", accent: "#9b6bff", featured: true, position: 6, demo: true, year,
+      summary: "Fachada em ACM com letra caixa iluminada e adesivação das vitrines.", description: "Trabalho de exemplo." },
+  ]);
+  const [lead] = await db
+    .insert(schema.siteLeads)
+    .values([
+      { service: "NEON", name: "Marina Souza", company: "Café Aurora", phone: "(19) 99888-1234", email: "marina@exemplo.com", city: "Campinas - SP", source: "neon",
+        details: [{ label: "Frase ou desenho", value: "Bom dia, flor" }, { label: "Largura aproximada", value: "90 cm" }, { label: "Cor do neon", value: "Rosa" }, { label: "Onde vai ficar", value: "Parede interna" }],
+        description: "Montei no simulador do site com a letra \"Cursiva\".", deadline: "Até 30 dias", budget: "R$ 500 a 2 mil" },
+      { service: "LETRA_CAIXA", name: "Ricardo Lima", company: "Lima Odontologia", phone: "(19) 99777-4321", city: "Valinhos - SP", status: "EM_CONTATO",
+        details: [{ label: "Texto ou nome da marca", value: "LIMA ODONTO" }, { label: "Altura das letras", value: "35 cm" }, { label: "Iluminação", value: "Backlight (luz por trás)" }, { label: "Instalação", value: "De 3 a 6 m" }],
+        description: "Fachada nova, quero algo elegante.", deadline: "Até 15 dias", budget: "R$ 2 a 5 mil" },
+    ])
+    .returning({ id: schema.siteLeads.id });
+  console.log(`✓ Simulação do site: 6 trabalhos de exemplo e 2 pedidos (#${lead.id}…)`);
+}
+
 async function main() {
   await ensureBase();
   await ensureCatalog();
@@ -465,6 +500,7 @@ async function main() {
     await seedOperations();
     await seedStage3();
     await seedStage4();
+    await seedSite();
   }
   process.exit(0);
 }

@@ -9,6 +9,6 @@ export async function runDailySummary(_prev: { error?: string } | undefined) {
   const user = await requireRole("ADMIN");
   if (!aiConfigured()) return { error: "A IA ainda não está ligada." };
   const r = await dailySummary(user.id);
-  revalidatePath("/");
+  revalidatePath("/painel");
   return r.status === "OK" ? {} : { error: r.text };
 }

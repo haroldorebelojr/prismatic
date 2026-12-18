@@ -1,11 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { canAccess, HOME } from "@/lib/permissions";
+import { canAccess, HOME, isPublicSitePath } from "@/lib/permissions";
 import { SESSION_COOKIE, verifySession } from "@/lib/session";
 
 /** Verificação rápida: sem sessão válida, manda para o login. */
 export async function proxy(req: NextRequest) {
+  if (isPublicSitePath(req.nextUrl.pathname)) return NextResponse.next();
   const userId = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
   if (!userId) return NextResponse.redirect(new URL("/login", req.url));
   // O perfil é checado aqui, e não no layout: na navegação interna o Next reaproveita o layout,
@@ -19,5 +20,5 @@ export async function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!login|api/health|o/|_next/static|_next/image|favicon.ico).*)"],
+  matcher: ["/((?!login|api/health|o/|_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|icon|opengraph-image).*)"],
 };

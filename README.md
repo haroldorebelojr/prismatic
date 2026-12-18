@@ -101,6 +101,19 @@ No orçamento dá para abrir a composição de cada item e ajustar insumos, temp
 - **Novos itens**: locação de equipamento (diárias, montagem/frete, caução), serviço terceirizado (custo do terceiro + margem; vira conta a pagar ao aprovar) e corte a laser para terceiros (tempo de máquina, chapa opcional).
 - **Enviar por e-mail**: o botão no orçamento monta o e-mail com o modelo de Configurações e um link público onde o cliente vê e aprova. Sem `SMTP_*` no `.env`, ele abre o rascunho pronto no Gmail. Com Gmail como servidor de saída: `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_USER=seu e-mail`, `SMTP_PASS=` uma senha de app do Google. `PUBLIC_URL` deve ser o endereço do sistema (na VPS, o domínio com https).
 
+## Site institucional
+
+O endereço principal (`/`) agora é o site da empresa, aberto a qualquer visitante. O sistema continua no mesmo endereço, em **/painel** (o login leva direto para lá).
+
+- **Início**: prisma interativo (a luz segue o mouse), serviços, simulador de neon (o visitante escreve a frase, escolhe cor, letra e parede e leva o desenho para o pedido), destaques do portfólio, como trabalhamos e contato.
+- **/portfolio**: todos os trabalhos com filtro por categoria e página de cada trabalho com galeria em tela cheia.
+- **/orcamento**: pedido em 4 passos, com perguntas próprias de cada serviço e envio de fotos/arquivos (até 5, de 15 MB).
+- No sistema, menu **Site**:
+  - **Pedidos do site**: cada pedido com respostas, arquivos, botão de WhatsApp e **Criar cliente e orçamento** (acha ou cria o cliente, abre um rascunho com o resumo nas anotações internas e os arquivos como anexos).
+  - **Portfólio**: cadastre trabalhos e envie fotos; sem foto, o site mostra uma capa desenhada com a cor do trabalho. Os de "Exemplo" são da simulação e saem ao zerar os dados.
+  - **Textos e contatos**: frase do topo, "quem somos", WhatsApp, Instagram, horário, mapa e números de destaque. Nome, telefone, e-mail e endereço vêm de Configurações.
+- Com o e-mail (SMTP) configurado, cada pedido novo também chega por e-mail.
+
 ## Para desenvolvedores
 
 Stack: Next.js 16 (App Router, Server Actions), PostgreSQL 16, Drizzle ORM, Tailwind CSS 4, Vitest.

@@ -13,7 +13,7 @@ type Status = (typeof schema.productionStatus.enumValues)[number];
 function refresh(id?: number) {
   revalidatePath("/producao");
   revalidatePath("/estoque");
-  revalidatePath("/");
+  revalidatePath("/painel");
   if (id) revalidatePath(`/producao/${id}`);
 }
 

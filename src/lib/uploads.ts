@@ -1,7 +1,7 @@
 /** Arquivos enviados (desenhos, plantas, fotos do cliente). Ficam numa pasta do servidor, fora do banco. */
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
@@ -33,3 +33,11 @@ export const readUpload = (stored: string) => readFile(safePath(stored));
 export const removeUpload = (stored: string) => unlink(safePath(stored)).catch(() => undefined);
 
 export const isImage = (mime: string) => /^image\/(png|jpe?g|gif|webp)$/.test(mime);
+
+/** Cópia independente de um arquivo já guardado (ex.: anexo do pedido do site que vira anexo do orçamento). */
+export async function copyUpload(stored: string) {
+  const ext = path.extname(stored).toLowerCase().replace(/[^.a-z0-9]/g, "");
+  const copy = `${Date.now()}-${randomBytes(8).toString("hex")}${ext}`;
+  await copyFile(safePath(stored), path.join(uploadDir(), copy));
+  return copy;
+}

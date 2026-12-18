@@ -14,7 +14,7 @@ type Kind = (typeof schema.deliveryKind.enumValues)[number];
 function refresh(id?: number) {
   revalidatePath("/entregas", "layout");
   revalidatePath("/producao", "layout");
-  revalidatePath("/");
+  revalidatePath("/painel");
   if (id) revalidatePath(`/entregas/${id}`);
 }
 
