@@ -101,6 +101,10 @@ No orçamento dá para abrir a composição de cada item e ajustar insumos, temp
 - **Novos itens**: locação de equipamento (diárias, montagem/frete, caução), serviço terceirizado (custo do terceiro + margem; vira conta a pagar ao aprovar) e corte a laser para terceiros (tempo de máquina, chapa opcional).
 - **Enviar por e-mail**: o botão no orçamento monta o e-mail com o modelo de Configurações e um link público onde o cliente vê e aprova. Sem `SMTP_*` no `.env`, ele abre o rascunho pronto no Gmail. Com Gmail como servidor de saída: `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_USER=seu e-mail`, `SMTP_PASS=` uma senha de app do Google. `PUBLIC_URL` deve ser o endereço do sistema (na VPS, o domínio com https).
 
+## Colocar na VPS
+
+Passo a passo em [DEPLOY.md](DEPLOY.md): domínio, instalação com um comando, HTTPS automático e backup diário.
+
 ## Para desenvolvedores
 
 Stack: Next.js 16 (App Router, Server Actions), PostgreSQL 16, Drizzle ORM, Tailwind CSS 4, Vitest.

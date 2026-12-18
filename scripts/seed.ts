@@ -40,7 +40,7 @@ export async function ensureBase() {
 const CATALOG_VERSION = 2;
 
 /** Aplica uma vez, em bancos que já existem, os insumos que entraram depois (ex.: filamentos PETG). */
-async function upgradeCatalog() {
+async function upgradeCatalog(comEstoque: boolean) {
   const [cfg] = await db.select({ v: settings.catalogVersion }).from(settings);
   if (!cfg || cfg.v >= CATALOG_VERSION) return;
   const skus = CATALOG_V2.map((m) => m.sku);
@@ -49,18 +49,19 @@ async function upgradeCatalog() {
   const missing = CATALOG_V2.filter((m) => !have.has(m.sku));
   if (missing.length)
     await db.insert(materials).values(
-      missing.map((m) => ({ sku: m.sku, letterParts: letterPartsFor(m.sku), name: m.name, category: m.category, unit: m.unit, unitCost: String(m.unitCost), stockQty: String(m.stock ?? 0), minStockQty: String(m.min ?? 0) })),
+      missing.map((m) => ({ sku: m.sku, letterParts: letterPartsFor(m.sku), name: m.name, category: m.category, unit: m.unit, unitCost: String(m.unitCost), stockQty: String(comEstoque ? (m.stock ?? 0) : 0), minStockQty: String(m.min ?? 0) })),
     );
   await db.update(materials).set({ category: "Letra caixa" }).where(and(eq(materials.sku, "FITA-AL-LAT"), eq(materials.category, "Ferragens")));
   await db.update(settings).set({ catalogVersion: CATALOG_VERSION });
   console.log(`✓ Catálogo atualizado: ${missing.length} insumos novos (filamentos PETG e laterais de letra caixa).`);
 }
 
-export async function ensureCatalog() {
+/** comEstoque = false (uso real, --sem-demo): insumos cadastrados com estoque zerado. */
+export async function ensureCatalog(comEstoque = true) {
   const [{ count }] = await db.select({ count: sql<number>`count(*)::int` }).from(materials);
   if (count > 0) {
     console.log(`• Insumos já cadastrados (${count}), catálogo mantido.`);
-    await upgradeCatalog();
+    await upgradeCatalog(comEstoque);
     return;
   }
   const inserted = await db
@@ -73,7 +74,7 @@ export async function ensureCatalog() {
         category: m.category,
         unit: m.unit,
         unitCost: String(m.unitCost),
-        stockQty: String(m.stock ?? 0),
+        stockQty: String(comEstoque ? (m.stock ?? 0) : 0),
         minStockQty: String(m.min ?? 0),
       })),
     )
@@ -459,8 +460,9 @@ export async function seedStage4() {
 
 async function main() {
   await ensureBase();
-  await ensureCatalog();
-  if (!process.argv.includes("--sem-demo")) {
+  const demo = !process.argv.includes("--sem-demo");
+  await ensureCatalog(demo);
+  if (demo) {
     await seedDemo();
     await seedOperations();
     await seedStage3();
