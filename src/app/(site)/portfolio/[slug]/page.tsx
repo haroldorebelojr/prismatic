@@ -4,6 +4,7 @@ import { getPortfolioItem, imageUrl, listPortfolio } from "@/lib/site-server";
 import { isServiceKey, SERVICE_BY_KEY } from "@/lib/site";
 import { CATEGORY_LABEL, CoverArt } from "../../_components/cover-art";
 import { Gallery } from "../../_components/gallery";
+import { Parallax } from "../../_components/parallax";
 import { Reveal } from "../../_components/reveal";
 import { WorkCard } from "../../_components/work-card";
 
@@ -30,7 +31,9 @@ export default async function WorkPage({ params }: PageProps<"/portfolio/[slug]"
       <div className="mx-auto max-w-7xl px-5 md:px-8">
         <Reveal>
           <Link href="/portfolio" className="text-sm text-white/50 transition hover:text-white">← Portfólio</Link>
-          <h1 className="font-display mt-6 max-w-5xl text-5xl leading-[0.95] font-semibold md:text-8xl">{item.title}</h1>
+          <Parallax speed={-0.1} fade>
+            <h1 className="font-display mt-6 max-w-5xl text-5xl leading-[0.95] font-semibold md:text-8xl">{item.title}</h1>
+          </Parallax>
           {item.summary && <p className="mt-6 max-w-2xl text-xl text-white/65">{item.summary}</p>}
         </Reveal>
       </div>
@@ -40,7 +43,9 @@ export default async function WorkPage({ params }: PageProps<"/portfolio/[slug]"
           <Gallery title={item.title} images={item.images.map((i) => ({ src: imageUrl(i.id), alt: i.alt ?? "" }))} />
         ) : (
           <div className="relative aspect-[16/9] overflow-hidden rounded-3xl border border-white/10">
-            <CoverArt uid="hero" category={item.category} accent={item.accent} title={item.title} />
+            <Parallax speed={-0.15} zoom={0.2} className="absolute inset-0" innerClassName="absolute inset-0">
+              <CoverArt uid="hero" category={item.category} accent={item.accent} title={item.title} />
+            </Parallax>
           </div>
         )}
       </Reveal>

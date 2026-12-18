@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { SERVICES, whatsappLink } from "@/lib/site";
 import { getSite, listPortfolio } from "@/lib/site-server";
+import { GiantWord, HeroLayers } from "./_components/hero-layers";
 import { NeonStudio } from "./_components/neon-studio";
+import { Depth, Parallax } from "./_components/parallax";
 import { PrismHero } from "./_components/prism-hero";
 import { Reveal } from "./_components/reveal";
 import { ServiceIcon } from "./_components/service-icon";
@@ -38,9 +40,15 @@ export default async function Home() {
     <main>
       {/* ------------------------------------------------------------ topo */}
       <section className="relative flex min-h-[100svh] items-end overflow-hidden pt-28 pb-14 md:items-center md:pb-24">
-        <PrismHero />
+        <GiantWord text="LUZ · COR · FORMA" speed={-0.5} className="top-[8%] opacity-80" />
+        <Parallax speed={0.35} className="absolute inset-0" innerClassName="absolute inset-0">
+          <Depth depth={18} className="absolute inset-0">
+            <PrismHero />
+          </Depth>
+        </Parallax>
+        <HeroLayers />
         <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-[#07060b] to-transparent" />
-        <div className="relative mx-auto w-full max-w-7xl px-5 md:px-8">
+        <Parallax speed={-0.12} fade className="relative mx-auto w-full max-w-7xl px-5 md:px-8">
           <div className="max-w-3xl">
             <Reveal>
               <p className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3.5 py-1.5 text-xs text-white/70 backdrop-blur">
@@ -69,7 +77,7 @@ export default async function Home() {
             <span className="h-px w-10 bg-white/30" />
             Mova o mouse: a luz atravessa o acrílico
           </Reveal>
-        </div>
+        </Parallax>
       </section>
 
       {/* ------------------------------------------------------------ faixa */}
@@ -78,9 +86,15 @@ export default async function Home() {
           {[0, 1].map((k) => (
             <div key={k} className="flex shrink-0 items-center">
               {words.map((w) => (
-                <span key={w + k} className="font-display flex items-center px-6 text-4xl font-semibold whitespace-nowrap text-transparent md:text-6xl" style={{ WebkitTextStroke: "1px rgba(244,241,234,.35)" }}>
+                <span
+                  key={w + k}
+                  className="font-display flex items-center px-6 text-4xl font-semibold whitespace-nowrap text-transparent md:text-6xl"
+                  style={{ WebkitTextStroke: "1px rgba(244,241,234,.35)" }}
+                >
                   {w}
-                  <span className="text-spectrum ml-12 text-3xl" style={{ WebkitTextStroke: 0 }}>✦</span>
+                  <span className="text-spectrum ml-12 text-3xl" style={{ WebkitTextStroke: 0 }}>
+                    ✦
+                  </span>
                 </span>
               ))}
             </div>
@@ -89,54 +103,67 @@ export default async function Home() {
       </div>
 
       {/* ------------------------------------------------------------ serviços */}
-      <section id="servicos" className="mx-auto max-w-7xl scroll-mt-20 px-5 py-28 md:px-8 md:py-36">
-        <div className="grid gap-8 md:grid-cols-12 md:items-end">
-          <Reveal className="md:col-span-7">
-            <p className="text-xs font-semibold tracking-[0.25em] text-[var(--muted)] uppercase">O que fazemos</p>
-            <h2 className="font-display mt-4 text-5xl leading-[0.95] font-semibold md:text-7xl">
-              Seis jeitos de fazer
-              <br />
-              sua marca <span className="font-serif-i text-spectrum">aparecer</span>.
-            </h2>
-          </Reveal>
-          <Reveal delay={150} className="md:col-span-5">
-            <p className="text-lg leading-relaxed text-white/60">
-              Tudo é desenhado e fabricado aqui: laser, impressão 3D, LED e montagem. Por isso o que você aprova no projeto é o que chega na parede.
-            </p>
-          </Reveal>
-        </div>
-
-        <div className="mt-16 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {SERVICES.map((s, i) => (
-            <Reveal key={s.key} delay={(i % 3) * 90}>
-              <SpotCard accent={s.accent} className="group relative flex h-full flex-col rounded-3xl border border-white/10 p-7 transition-colors duration-500 hover:border-white/25">
-                <div className="flex items-start justify-between">
-                  <ServiceIcon k={s.key} color={s.accent} />
-                  <span className="font-display text-sm text-white/30">0{i + 1}</span>
-                </div>
-                <h3 className="font-display mt-8 text-3xl font-semibold">{s.name}</h3>
-                <p className="mt-1 text-sm" style={{ color: s.accent }}>{s.short}</p>
-                <p className="mt-4 text-[15px] leading-relaxed text-white/60">{s.pitch}</p>
-                <ul className="mt-6 space-y-1.5 text-sm text-white/70">
-                  {s.features.map((f) => (
-                    <li key={f} className="flex items-center gap-2">
-                      <span className="h-1 w-1 rounded-full" style={{ background: s.accent, boxShadow: `0 0 6px ${s.accent}` }} />
-                      {f}
-                    </li>
-                  ))}
-                </ul>
-                <Link href={`/orcamento?servico=${s.key}`} className="mt-auto inline-flex items-center gap-2 pt-8 text-sm font-semibold text-white/90 transition group-hover:gap-3">
-                  Orçar {s.name.toLowerCase()} <span aria-hidden>→</span>
-                </Link>
-              </SpotCard>
+      <section id="servicos" className="relative scroll-mt-20 overflow-hidden">
+        <GiantWord text="NEON · LETRA CAIXA · ACRÍLICO" speed={0.45} className="top-16" />
+        <div className="relative mx-auto max-w-7xl px-5 py-28 md:px-8 md:py-36">
+          <div className="grid gap-8 md:grid-cols-12 md:items-end">
+            <Reveal className="md:col-span-7">
+              <p className="text-xs font-semibold tracking-[0.25em] text-[var(--muted)] uppercase">O que fazemos</p>
+              <h2 className="font-display mt-4 text-5xl leading-[0.95] font-semibold md:text-7xl">
+                Seis jeitos de fazer
+                <br />
+                sua marca <span className="font-serif-i text-spectrum">aparecer</span>.
+              </h2>
             </Reveal>
-          ))}
+            <Reveal delay={150} className="md:col-span-5">
+              <p className="text-lg leading-relaxed text-white/60">
+                Tudo é desenhado e fabricado aqui: laser, impressão 3D, LED e montagem. Por isso o que você aprova no projeto é o que chega na parede.
+              </p>
+            </Reveal>
+          </div>
+
+          <div className="mt-16 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-y-12">
+            {SERVICES.map((s, i) => (
+              <Parallax key={s.key} speed={[0, 0.07, 0.025][i % 3]} wideOnly>
+                <Reveal delay={(i % 3) * 90}>
+                  <SpotCard accent={s.accent} className="group relative flex h-full flex-col rounded-3xl border border-white/10 p-7 transition-colors duration-500 hover:border-white/25">
+                    <div className="flex items-start justify-between">
+                      <ServiceIcon k={s.key} color={s.accent} />
+                      <span className="font-display text-sm text-white/30">0{i + 1}</span>
+                    </div>
+                    <h3 className="font-display mt-8 text-3xl font-semibold">{s.name}</h3>
+                    <p className="mt-1 text-sm" style={{ color: s.accent }}>
+                      {s.short}
+                    </p>
+                    <p className="mt-4 text-[15px] leading-relaxed text-white/60">{s.pitch}</p>
+                    <ul className="mt-6 space-y-1.5 text-sm text-white/70">
+                      {s.features.map((f) => (
+                        <li key={f} className="flex items-center gap-2">
+                          <span className="h-1 w-1 rounded-full" style={{ background: s.accent, boxShadow: `0 0 6px ${s.accent}` }} />
+                          {f}
+                        </li>
+                      ))}
+                    </ul>
+                    <Link href={`/orcamento?servico=${s.key}`} className="mt-auto inline-flex items-center gap-2 pt-8 text-sm font-semibold text-white/90 transition group-hover:gap-3">
+                      Orçar {s.name.toLowerCase()} <span aria-hidden>→</span>
+                    </Link>
+                  </SpotCard>
+                </Reveal>
+              </Parallax>
+            ))}
+          </div>
         </div>
       </section>
 
       {/* ------------------------------------------------------------ simulador de neon */}
       <section id="neon" className="relative scroll-mt-16 overflow-hidden border-y border-white/10 bg-[#0a0910] py-28 md:py-36">
-        <div className="pointer-events-none absolute -top-40 left-1/2 h-80 w-[60rem] -translate-x-1/2 rounded-full bg-[#ff3d9a]/10 blur-3xl" />
+        <Parallax speed={0.3} className="pointer-events-none absolute -top-40 left-1/2 -translate-x-1/2">
+          <div className="h-80 w-[60rem] rounded-full bg-[#ff3d9a]/15 blur-3xl" />
+        </Parallax>
+        <Parallax speed={-0.2} className="pointer-events-none absolute right-0 bottom-0">
+          <div className="h-96 w-96 rounded-full bg-[#38d9ff]/10 blur-3xl" />
+        </Parallax>
+        <GiantWord text="ACENDA ✦ ACENDA ✦ ACENDA" speed={-0.35} className="bottom-10" />
         <div className="relative mx-auto max-w-7xl px-5 md:px-8">
           <Reveal className="max-w-3xl">
             <p className="text-xs font-semibold tracking-[0.25em] text-[var(--muted)] uppercase">Estúdio de neon</p>
@@ -153,38 +180,44 @@ export default async function Home() {
 
       {/* ------------------------------------------------------------ portfólio */}
       {works.length > 0 && (
-        <section id="portfolio" className="mx-auto max-w-7xl scroll-mt-20 px-5 py-28 md:px-8 md:py-36">
-          <div className="flex flex-wrap items-end justify-between gap-6">
-            <Reveal>
-              <p className="text-xs font-semibold tracking-[0.25em] text-[var(--muted)] uppercase">Portfólio</p>
-              <h2 className="font-display mt-4 text-5xl leading-[0.95] font-semibold md:text-7xl">
-                Trabalhos que <span className="font-serif-i text-spectrum">acendem</span>
-                <br />
-                conversas.
-              </h2>
-            </Reveal>
-            <Reveal delay={100}>
-              <Link href="/portfolio" className="rounded-full border border-white/20 px-6 py-3 text-sm font-medium transition hover:border-white/50 hover:bg-white/5">
-                Ver todo o portfólio →
-              </Link>
-            </Reveal>
-          </div>
-          <div className="mt-14 grid gap-4 md:grid-cols-12">
-            {works.map((w, i) => {
-              const layout = ["md:col-span-7", "md:col-span-5", "md:col-span-4", "md:col-span-4", "md:col-span-4", "md:col-span-12"][i] ?? "md:col-span-4";
-              return (
-                <Reveal key={w.id} delay={(i % 3) * 80} className={layout}>
-                  <WorkCard item={w} sizes={i < 2 ? "wide" : i === 5 ? "banner" : "square"} className="h-full" />
-                </Reveal>
-              );
-            })}
+        <section id="portfolio" className="relative scroll-mt-20 overflow-hidden">
+          <GiantWord text="PORTFÓLIO ✦ PORTFÓLIO" speed={0.4} className="top-10" />
+          <div className="relative mx-auto max-w-7xl px-5 py-28 md:px-8 md:py-36">
+            <div className="flex flex-wrap items-end justify-between gap-6">
+              <Reveal>
+                <p className="text-xs font-semibold tracking-[0.25em] text-[var(--muted)] uppercase">Portfólio</p>
+                <h2 className="font-display mt-4 text-5xl leading-[0.95] font-semibold md:text-7xl">
+                  Trabalhos que <span className="font-serif-i text-spectrum">acendem</span>
+                  <br />
+                  conversas.
+                </h2>
+              </Reveal>
+              <Reveal delay={100}>
+                <Link href="/portfolio" className="rounded-full border border-white/20 px-6 py-3 text-sm font-medium transition hover:border-white/50 hover:bg-white/5">
+                  Ver todo o portfólio →
+                </Link>
+              </Reveal>
+            </div>
+            <div className="mt-14 grid gap-4 md:grid-cols-12 md:gap-y-12">
+              {works.map((w, i) => {
+                const layout = ["md:col-span-7", "md:col-span-5", "md:col-span-4", "md:col-span-4", "md:col-span-4", "md:col-span-12"][i] ?? "md:col-span-4";
+                return (
+                  <Parallax key={w.id} speed={i === 5 ? 0 : ([0, 0.08, 0.03, 0.06, 0][i] ?? 0)} wideOnly className={layout}>
+                    <Reveal delay={(i % 3) * 80} className="h-full">
+                      <WorkCard item={w} sizes={i < 2 ? "wide" : i === 5 ? "banner" : "square"} className="h-full" />
+                    </Reveal>
+                  </Parallax>
+                );
+              })}
+            </div>
           </div>
         </section>
       )}
 
       {/* ------------------------------------------------------------ processo */}
-      <section id="processo" className="relative scroll-mt-20 border-t border-white/10 py-28 md:py-36">
-        <div className="mx-auto max-w-7xl px-5 md:px-8">
+      <section id="processo" className="relative scroll-mt-20 overflow-hidden border-t border-white/10 py-28 md:py-36">
+        <GiantWord text="01 · 02 · 03 · 04 · 01 · 02" speed={-0.4} className="bottom-0" />
+        <div className="relative mx-auto max-w-7xl px-5 md:px-8">
           <Reveal className="max-w-3xl">
             <p className="text-xs font-semibold tracking-[0.25em] text-[var(--muted)] uppercase">Como fazemos</p>
             <h2 className="font-display mt-4 text-5xl leading-[0.95] font-semibold md:text-7xl">
@@ -195,9 +228,7 @@ export default async function Home() {
             <div className="absolute top-6 right-0 left-0 hidden h-px md:block" style={{ background: "var(--spectrum)", opacity: 0.5 }} />
             {STEPS.map((s, i) => (
               <Reveal key={s.n} delay={i * 120} className="relative">
-                <div className="relative flex h-12 w-12 items-center justify-center rounded-full border border-white/20 bg-[#07060b] text-sm font-semibold">
-                  {s.n}
-                </div>
+                <div className="relative flex h-12 w-12 items-center justify-center rounded-full border border-white/20 bg-[#07060b] text-sm font-semibold">{s.n}</div>
                 <h3 className="font-display mt-6 text-2xl font-semibold">{s.t}</h3>
                 <p className="mt-3 text-[15px] leading-relaxed text-white/60">{s.d}</p>
               </Reveal>
@@ -215,7 +246,11 @@ export default async function Home() {
             { v: "100%", l: "produção própria" },
             { v: "0", l: "custo na visita técnica" },
           ].map((s, i) => (
-            <Reveal key={s.l} delay={i * 80} className={`border-white/10 px-5 py-12 md:px-8 md:py-16 ${i % 2 ? "border-l" : ""} ${i > 1 ? "border-t md:border-t-0" : ""} ${i === 2 ? "md:border-l" : ""}`}>
+            <Reveal
+              key={s.l}
+              delay={i * 80}
+              className={`border-white/10 px-5 py-12 md:px-8 md:py-16 ${i % 2 ? "border-l" : ""} ${i > 1 ? "border-t md:border-t-0" : ""} ${i === 2 ? "md:border-l" : ""}`}
+            >
               <div className="font-display text-5xl font-semibold md:text-6xl">{s.v}</div>
               <div className="mt-2 text-sm text-white/55">{s.l}</div>
             </Reveal>
@@ -225,7 +260,18 @@ export default async function Home() {
 
       {/* ------------------------------------------------------------ chamada final */}
       <section id="contato" className="relative scroll-mt-20 overflow-hidden py-32 md:py-44">
-        <div className="pointer-events-none absolute inset-0 opacity-60" style={{ background: "radial-gradient(ellipse 60% 50% at 50% 100%, rgba(155,107,255,.25), transparent 70%), radial-gradient(ellipse 40% 40% at 20% 80%, rgba(255,61,154,.18), transparent 70%)" }} />
+        <Parallax speed={0.25} className="pointer-events-none absolute inset-0" innerClassName="absolute inset-0">
+          <Depth depth={-30} className="absolute inset-0 opacity-70" style={{ background: "radial-gradient(ellipse 60% 50% at 50% 100%, rgba(155,107,255,.3), transparent 70%)" }} />
+        </Parallax>
+        <Parallax speed={-0.3} className="pointer-events-none absolute inset-0" innerClassName="absolute inset-0">
+          <Depth
+            depth={40}
+            className="absolute inset-0 opacity-70"
+            style={{
+              background: "radial-gradient(ellipse 35% 35% at 20% 70%, rgba(255,61,154,.25), transparent 70%), radial-gradient(ellipse 30% 30% at 85% 30%, rgba(56,217,255,.18), transparent 70%)",
+            }}
+          />
+        </Parallax>
         <div className="relative mx-auto max-w-5xl px-5 text-center md:px-8">
           <Reveal>
             <h2 className="font-display text-[clamp(3rem,9vw,8rem)] leading-[0.9] font-semibold">

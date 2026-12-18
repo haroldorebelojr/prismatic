@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Parallax } from "./parallax";
 
 /** Fotos do trabalho com tela cheia (setas do teclado e toque). */
 export function Gallery({ images, title }: { images: { src: string; alt: string }[]; title: string }) {
@@ -24,9 +25,11 @@ export function Gallery({ images, title }: { images: { src: string; alt: string 
     <>
       <div className="grid gap-4 md:grid-cols-2">
         {images.map((img, i) => (
-          <button key={img.src} onClick={() => setOpen(i)} className={`group relative overflow-hidden rounded-3xl border border-white/10 ${i === 0 && images.length % 2 ? "md:col-span-2" : ""}`}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={img.src} alt={img.alt || title} loading={i ? "lazy" : "eager"} className="zoom-img h-full w-full object-cover" />
+          <button key={img.src} onClick={() => setOpen(i)} className={`group relative block overflow-hidden rounded-3xl border border-white/10 ${i === 0 && images.length % 2 ? "md:col-span-2" : ""}`}>
+            <Parallax speed={-0.1} zoom={0.15} className="h-full" innerClassName="h-full">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={img.src} alt={img.alt || title} loading={i ? "lazy" : "eager"} className="zoom-img h-full w-full object-cover" />
+            </Parallax>
           </button>
         ))}
       </div>
