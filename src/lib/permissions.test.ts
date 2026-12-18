@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canAccess, canSeeQuote, discountAllowed } from "./permissions";
+import { canAccess, canSeeQuote, discountAllowed, isPublicSitePath } from "./permissions";
 
 describe("permissões", () => {
   it("gestor entra em tudo", () => {
@@ -25,5 +25,12 @@ describe("permissões", () => {
     expect(discountAllowed("VENDAS", 1000, 100, 10)).toBe(true);
     expect(discountAllowed("VENDAS", 1000, 101, 10)).toBe(false);
     expect(discountAllowed("ADMIN", 1000, 500, 10)).toBe(true);
+  });
+});
+
+describe("site público", () => {
+  it("abre só as páginas do site, nunca as do sistema", () => {
+    for (const p of ["/", "/portfolio", "/portfolio/neon-cafe", "/orcamento", "/api/site/publico/imagem/3"]) expect(isPublicSitePath(p)).toBe(true);
+    for (const p of ["/painel", "/orcamentos", "/orcamentos/2", "/orcamentox", "/site", "/api/site/anexos/1", "/portfolios"]) expect(isPublicSitePath(p)).toBe(false);
   });
 });

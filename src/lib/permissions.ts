@@ -13,7 +13,7 @@ const AREAS: Record<Exclude<Role, "ADMIN">, string[]> = {
 };
 
 /** Página inicial de cada perfil. */
-export const HOME: Record<Role, string> = { ADMIN: "/", VENDAS: "/orcamentos", PRODUCAO: "/producao" };
+export const HOME: Record<Role, string> = { ADMIN: "/painel", VENDAS: "/orcamentos", PRODUCAO: "/producao" };
 
 const under = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`);
 
@@ -34,4 +34,9 @@ export const canSeeQuote = (u: { id: number; role: Role }, q: { createdById: num
 export function discountAllowed(role: Role, subtotal: number, discount: number, maxPercent: number) {
   if (role === "ADMIN") return true;
   return discount <= (subtotal * maxPercent) / 100 + 0.005;
+}
+
+/** Páginas do site institucional: abertas a qualquer visitante ("/orcamentos" é do sistema). */
+export function isPublicSitePath(path: string) {
+  return path === "/" || /^\/(portfolio|orcamento)(\/|$)/.test(path) || path.startsWith("/api/site/publico/");
 }

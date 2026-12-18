@@ -13,6 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { InstallConfig, LetterConfig } from "../lib/calc-config";
 import type { ItemCalc } from "../lib/item-calc";
+import type { SiteConfig } from "../lib/site";
 
 /** Valores monetários e quantidades usam numeric; o driver devolve string. */
 const money = (name: string) => numeric(name, { precision: 14, scale: 2 });
@@ -76,6 +77,8 @@ export const settings = pgTable("settings", {
   letterConfig: jsonb("letter_config").$type<Partial<LetterConfig>>(),
   /** Parâmetros da calculadora de instalação. */
   installConfig: jsonb("install_config").$type<Partial<InstallConfig>>(),
+  /** Textos e contatos do site institucional (ver src/lib/site.ts). */
+  siteConfig: jsonb("site_config").$type<Partial<SiteConfig>>(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -517,4 +520,76 @@ export const aiConversations = pgTable("ai_conversations", {
   messages: jsonb("messages").$type<unknown[]>().notNull().default([]),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/* ---------------------------------------------------------------- site institucional */
+
+/** Trabalhos do portfólio mostrados no site. */
+export const portfolioItems = pgTable("portfolio_items", {
+  id: serial("id").primaryKey(),
+  slug: varchar("slug", { length: 120 }).notNull().unique(),
+  title: varchar("title", { length: 160 }).notNull(),
+  /** NEON | LETRA_CAIXA | ACRILICO | SINALIZACAO | FACHADA | EVENTOS */
+  category: varchar("category", { length: 20 }).notNull(),
+  summary: varchar("summary", { length: 300 }),
+  description: text("description"),
+  client: varchar("client", { length: 120 }),
+  location: varchar("location", { length: 120 }),
+  year: integer("year"),
+  /** cor de destaque (hex) usada na capa desenhada quando o trabalho ainda não tem foto */
+  accent: varchar("accent", { length: 9 }).notNull().default("#ff3d9a"),
+  featured: boolean("featured").notNull().default(false),
+  published: boolean("published").notNull().default(true),
+  position: integer("position").notNull().default(0),
+  /** trabalho de exemplo (simulação): sai ao zerar os dados */
+  demo: boolean("demo").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const portfolioImages = pgTable("portfolio_images", {
+  id: serial("id").primaryKey(),
+  itemId: integer("item_id").notNull().references(() => portfolioItems.id, { onDelete: "cascade" }),
+  storedName: varchar("stored_name", { length: 80 }).notNull(),
+  mime: varchar("mime", { length: 100 }).notNull(),
+  size: integer("size").notNull(),
+  alt: varchar("alt", { length: 200 }),
+  position: integer("position").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Pedidos de orçamento feitos pelo site. */
+export const siteLeads = pgTable("site_leads", {
+  id: serial("id").primaryKey(),
+  /** NOVO | EM_CONTATO | ORCADO | ARQUIVADO */
+  status: varchar("status", { length: 12 }).notNull().default("NOVO"),
+  service: varchar("service", { length: 20 }).notNull(),
+  name: varchar("name", { length: 160 }).notNull(),
+  company: varchar("company", { length: 160 }),
+  email: varchar("email", { length: 160 }),
+  phone: varchar("phone", { length: 40 }),
+  city: varchar("city", { length: 120 }),
+  /** respostas do passo a passo (rótulo → valor) */
+  details: jsonb("details").$type<{ label: string; value: string }[]>().notNull().default([]),
+  description: text("description"),
+  deadline: varchar("deadline", { length: 40 }),
+  budget: varchar("budget", { length: 40 }),
+  /** de onde veio: site, neon (simulador), portfolio:slug */
+  source: varchar("source", { length: 80 }),
+  customerId: integer("customer_id").references(() => customers.id, { onDelete: "set null" }),
+  quoteId: integer("quote_id").references(() => quotes.id, { onDelete: "set null" }),
+  internalNotes: text("internal_notes"),
+  ip: varchar("ip", { length: 64 }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const siteLeadFiles = pgTable("site_lead_files", {
+  id: serial("id").primaryKey(),
+  leadId: integer("lead_id").notNull().references(() => siteLeads.id, { onDelete: "cascade" }),
+  fileName: varchar("file_name", { length: 200 }).notNull(),
+  storedName: varchar("stored_name", { length: 80 }).notNull(),
+  mime: varchar("mime", { length: 100 }).notNull(),
+  size: integer("size").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
